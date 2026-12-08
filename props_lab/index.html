@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e1116">
+<title>Prop Lab</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--panel2:#1d232c;--line:#2a313c;--text:#e6e9ee;--mute:#8b95a5;
+--good:#2fbf71;--mid:#e0b43a;--bad:#e5534b;--acc:#5b8cff;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,select,input{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:rgba(14,17,22,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:12px;padding:10px 14px;max-width:1280px;margin:0 auto}
+.brand{font-weight:800;letter-spacing:.3px;font-size:17px;white-space:nowrap}
+.brand b{color:var(--acc)}
+.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.tab{background:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap;color:var(--mute)}
+.tab.on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600}
+.status{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
+.sub{display:flex;gap:6px;padding:0 14px 10px;max-width:1280px;margin:0 auto;overflow-x:auto}
+.sub .tab .n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--acc);color:#fff;font-size:11px;text-align:center}
+.filters{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;max-width:1280px;margin:0 auto}
+.filters select,.filters input{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+.filters input{flex:1 1 160px}
+main{max-width:1280px;margin:0 auto;padding:0 14px 90px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;cursor:pointer;position:relative;transition:border-color .15s}
+.card:hover{border-color:#3d4757}
+.top{display:flex;justify-content:space-between;color:var(--mute);font-size:12px}
+.who{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
+.who img{width:22px;height:22px;object-fit:contain}
+.who .nm{font-weight:700;font-size:15px}
+.who .pos{color:var(--mute);font-size:12px}
+.prop{display:flex;justify-content:space-between;align-items:baseline;margin:4px 0 10px}
+.prop .p{font-weight:600}
+.prop .px{font-variant-numeric:tabular-nums;color:var(--mute)}
+.hr{display:grid;grid-template-columns:1fr 44px;gap:8px;align-items:center;font-size:12.5px;margin:5px 0}
+.hr .t{color:var(--mute)}
+.meter{height:4px;background:var(--panel2);border-radius:2px;margin-top:3px;overflow:hidden}
+.meter i{display:block;height:100%}
+.pct{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.add{position:absolute;right:10px;bottom:10px;display:none}
+.chip{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;background:var(--panel2);color:var(--mute);margin-right:4px}
+.chip.g{color:var(--good)}.chip.b{color:var(--bad)}
+.empty{color:var(--mute);padding:40px 0;text-align:center}
+.more{display:block;margin:16px auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 18px;cursor:pointer}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9;display:none}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(720px,100%);background:var(--bg);border-left:1px solid var(--line);z-index:10;overflow-y:auto;transform:translateX(100%);transition:transform .2s,visibility .2s;visibility:hidden}
+.open .scrim{display:block}.open .drawer{transform:none;visibility:visible}
+.dh{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;align-items:center;gap:10px;z-index:1}
+.dh h2{font-size:16px;margin:0;flex:1}
+.x{background:none;border:0;font-size:22px;cursor:pointer;color:var(--mute)}
+.sec{padding:14px 16px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 10px;font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--panel);border-radius:10px;padding:10px}
+.tile .k{color:var(--mute);font-size:12px}.tile .v{font-size:22px;font-weight:800}.tile .s{color:var(--mute);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--bg)}
+.scroll{overflow-x:auto}
+td.hit{color:var(--good);font-weight:700}td.miss{color:var(--bad);font-weight:700}
+.seg{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.btn{background:var(--acc);border:0;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--panel);border:1px solid var(--line);color:var(--text)}
+.books div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+svg text{fill:var(--mute);font-size:10px}
+.slip{max-width:640px;padding-top:12px}
+.slip .row{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.foot{color:var(--mute);font-size:12px;margin-top:24px}
+@media (max-width:600px){.status{display:none}.tiles .v{font-size:18px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Prop<b>Lab</b></div>
+    <div class="tabs" id="leagues"></div>
+    <div class="status" id="status"></div>
+  </div>
+  <div class="sub" id="views"></div>
+</header>
+<div class="filters" id="filters">
+  <select id="fGame"><option value="">All games</option></select>
+  <select id="fMarket"><option value="">All markets</option></select>
+  <select id="fSide"><option value="">Over &amp; under</option><option value="over">Over</option><option value="under">Under</option></select>
+  <select id="fMin"><option value="0.7">70%+</option><option value="0.8">80%+</option><option value="0.9">90%+</option><option value="1">100%</option></select>
+  <select id="fSort"><option value="score">Best overall</option><option value="recent">Recent %</option><option value="sample">Biggest sample</option><option value="edge">Edge vs odds</option><option value="defense">Soft defense</option></select>
+  <input id="fQ" placeholder="Search player or team">
+</div>
+<main id="main"></main>
+<div id="dr"><div class="scrim" onclick="closeDrawer()"></div><div class="drawer" id="drawer"></div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const S = {league: null, view: "player", data: {}, leagues: [], shown: 60,
+  picks: JSON.parse(localStorage.getItem("pl_picks") || "[]")};
+const pct = (k, n) => n ? Math.round(100 * k / n) : null;
+const col = p => p == null ? "var(--mute)" : p >= 80 ? "var(--good)" : p >= 60 ? "var(--mid)" : "var(--bad)";
+const odds = o => o == null ? "" : (o > 0 ? "+" + o : "" + o);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const vs = c => (c.home ? "vs " : "@ ") + (c.opp.abbr || "");
+const day = d => new Date(d).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"});
+const sideTxt = c => c.kind === "team" ? c.label : (c.market === "anytime_td" && c.line === 0.5 ? "Anytime TD" :
+  c.market === "dd" ? (c.side === "over" ? "Double Double" : "No Double Double") :
+  `${c.side === "over" ? "Over" : "Under"} ${c.line} ${c.label}`);
+const pickId = c => [c.kind, c.pid || c.tid, c.market, c.line, c.side, c.gid].join("|");
+
+async function j(u) { const r = await fetch(u); return r.json(); }
+
+async function boot() {
+  const d = await j("/api/leagues");
+  S.leagues = d.leagues; S.oddsOn = d.odds.enabled;
+  if (!S.league) S.league = (d.leagues.find(l => l.player) || d.leagues[0] || {}).key;
+  renderTabs(); await load();
+  setInterval(async () => { const d = await j("/api/leagues"); S.leagues = d.leagues; renderTabs();
+    const l = d.leagues.find(x => x.key === S.league); if (l && l.updated !== S.updated) load(); }, 60000);
+}
+
+function renderTabs() {
+  $("#leagues").innerHTML = S.leagues.map(l =>
+    `<button class="tab ${l.key === S.league ? "on" : ""}" onclick="setLeague('${l.key}')">${esc(l.name)}</button>`).join("");
+  const views = [["player", "Player"], ["team", "Team"], ["sheet", "Cheatsheet"], ["picks", "My Picks"]];
+  $("#views").innerHTML = views.map(([k, n]) => `<button class="tab ${k === S.view ? "on" : ""}" onclick="setView('${k}')">${n}${
+    k === "picks" && S.picks.length ? `<span class="n">${S.picks.length}</span>` : ""}</button>`).join("");
+  const l = S.leagues.find(x => x.key === S.league) || {};
+  $("#status").textContent = l.loading ? "Loading box scores…" : l.error ? "Error: " + l.error :
+    `${l.games} games logged · updated ${l.updated ? new Date(l.updated * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "–"}`;
+}
+function setLeague(k) { S.league = k; S.shown = 60; renderTabs(); load(); }
+function setView(k) { S.view = k; S.shown = 60; renderTabs(); load(); }
+
+async function load() {
+  renderTabs();
+  $("#filters").style.display = S.view === "picks" ? "none" : "";
+  if (S.view === "picks") return renderPicks();
+  const kind = S.view === "team" ? "team" : "player";
+  const d = await j(`/api/trends?league=${S.league}&kind=${kind}`);
+  S.data = d; S.updated = d.updated;
+  const gsel = $("#fGame"), cur = gsel.value;
+  gsel.innerHTML = `<option value="">All games</option>` + d.games.map(g =>
+    `<option value="${g.gid}">${esc(g.away.abbr)} @ ${esc(g.home.abbr)} · ${day(g.date)}</option>`).join("");
+  gsel.value = d.games.some(g => g.gid === cur) ? cur : "";
+  const msel = $("#fMarket"), mcur = msel.value, labels = [...new Set(d.trends.map(t => t.label.replace(/^[+-]?\d.*Spread$/, "Spread").replace(/^(Over|Under) .* Game Pts$/, "Game Pts")))];
+  msel.innerHTML = `<option value="">All markets</option>` + labels.sort().map(m => `<option>${esc(m)}</option>`).join("");
+  msel.value = labels.includes(mcur) ? mcur : "";
+  if (S.view === "sheet") $("#fMin").value = "1";
+  render();
+}
+
+function filtered() {
+  const g = $("#fGame").value, m = $("#fMarket").value, sd = $("#fSide").value, q = $("#fQ").value.trim().toLowerCase();
+  const min = parseFloat($("#fMin").value), sort = $("#fSort").value;
+  let t = (S.data.trends || []).filter(c => (!g || c.gid === g) && (!sd || c.side === sd) &&
+    (!m || c.label === m || (m === "Spread" && c.market === "ats") || (m === "Game Pts" && c.market === "total")) &&
+    (!q || (c.name + " " + c.team.abbr + " " + c.opp.abbr).toLowerCase().includes(q)) &&
+    c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3));
+  const key = {score: c => c.score, recent: c => c.recent.k / c.recent.n + c.recent.n / 1000, sample: c => c.recent.n + c.recent.k / c.recent.n,
+    edge: c => c.edge ?? -9, defense: c => c.defense ? (c.side === "over" ? -c.defense.rank : c.defense.rank) : -999}[sort];
+  return t.sort((a, b) => key(b) - key(a));
+}
+
+function hrRow(txt, k, n) {
+  const p = pct(k, n);
+  return `<div class="hr"><div><div class="t">${txt}</div><div class="meter"><i style="width:${p ?? 0}%;background:${col(p)}"></i></div></div>
+    <div class="pct" style="color:${col(p)}">${p == null ? "–" : p + "%"}</div></div>`;
+}
+function card(c, i) {
+  const r = c.recent, h = c.h2h, v = c.venue, inPick = S.picks.some(p => p.id === pickId(c));
+  const def = c.defense ? `<span class="chip ${c.side === "over" ? (c.defense.rank <= c.defense.of / 3 ? "g" : "") : (c.defense.rank > 2 * c.defense.of / 3 ? "g" : "")}">Opp D ${ord(c.defense.rank)} of ${c.defense.of}</span>` : "";
+  const edge = c.edge != null ? `<span class="chip ${c.edge > 0 ? "g" : "b"}">edge ${c.edge > 0 ? "+" : ""}${Math.round(c.edge * 100)}%</span>` : "";
+  return `<div class="card" onclick="openDetail(${i})">
+    <div class="top"><span>${vs(c)} · ${day(c.date)}</span><span>${inPick ? "★" : ""}</span></div>
+    <div class="who">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : ""}<span class="nm">${esc(c.kind === "team" ? c.team.name : c.short)}</span>
+      <span class="pos">${esc(c.pos || "")} ${esc(c.team.abbr)}</span></div>
+    <div class="prop"><span class="p">${esc(sideTxt(c))}</span><span class="px">${odds(c.price)}${c.book ? " " + esc(c.book) : ""}</span></div>
+    ${hrRow(`Hit in ${r.k} of last ${r.n} games`, r.k, r.n)}
+    ${h.n ? hrRow(`Hit in ${h.k} of last ${h.n} vs ${esc(c.opp.abbr)}`, h.k, h.n) : hrRow(`No games vs ${esc(c.opp.abbr)} logged`, 0, 0)}
+    ${hrRow(`Hit in ${v.k} of last ${v.n} ${c.home ? "home" : "away"} games`, v.k, v.n)}
+    <div style="margin-top:8px">${def}${edge}</div></div>`;
+}
+const mdy = d => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(2, 4)}`;
+const ord = n => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+
+function render() {
+  const d = S.data;
+  if (d.loading && !d.trends.length) { $("#main").innerHTML = `<div class="empty">Building game logs for ${esc(S.league)}… the first load reads every box score and can take a few minutes.</div>`; return; }
+  const t = filtered(); S.list = t;
+  if (!t.length) { $("#main").innerHTML = `<div class="empty">${d.error ? "Error: " + esc(d.error) : d.games.length ? "No trends match these filters." : "No upcoming games in the window."}</div>`; return; }
+  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(card).join("")}</div>` +
+    (t.length > S.shown ? `<button class="more" onclick="S.shown+=60;render()">Show more (${t.length - S.shown})</button>` : "") +
+    `<div class="foot">${t.length} trends · lines ${S.oddsOn ? "from sportsbooks where available, otherwise" : "are"} alt-line rungs from each player's own range · history from ESPN box scores. For research only; past hit rates do not predict results.</div>`;
+}
+["#fGame", "#fMarket", "#fSide", "#fMin", "#fSort"].forEach(s => $(s).addEventListener("change", () => { S.shown = 60; render(); }));
+$("#fQ").addEventListener("input", () => { S.shown = 60; render(); });
+
+/* ------------------------------------------------ detail */
+function closeDrawer() { $("#dr").classList.remove("open"); }
+document.addEventListener("keydown", e => e.key === "Escape" && closeDrawer());
+
+async function openDetail(i) {
+  const c = S.list[i]; S.cur = c; S.logFilter = "all";
+  $("#drawer").innerHTML = `<div class="dh"><h2>Loading…</h2><button class="x" onclick="closeDrawer()">×</button></div>`;
+  $("#dr").classList.add("open");
+  if (c.kind === "team") { S.det = await j(`/api/team?league=${S.league}&tid=${c.tid}`); return drawTeam(); }
+  S.det = await j(`/api/player?league=${S.league}&pid=${c.pid}&market=${c.market}&line=${c.line}&side=${c.side}`);
+  drawPlayer();
+}
+
+function tiles(c) {
+  const t = (k, a, b, s) => `<div class="tile"><div class="k">${k}</div><div class="v" style="color:${col(pct(a, b))}">${b ? pct(a, b) + "%" : "–"}</div><div class="s">${s}</div></div>`;
+  return `<div class="tiles">${t("Recent form", c.recent.k, c.recent.n, `${c.recent.k}/L${c.recent.n} games`)}
+    ${t("Head to head", c.h2h.k, c.h2h.n, `${c.h2h.k}/L${c.h2h.n} vs ${esc(c.opp.abbr)}`)}
+    ${t(c.home ? "Home" : "Away", c.venue.k, c.venue.n, `${c.venue.k}/L${c.venue.n} ${c.home ? "at home" : "on the road"}`)}</div>`;
+}
+function pickBtn(c) {
+  const on = S.picks.some(p => p.id === pickId(c));
+  return `<button class="btn ${on ? "ghost" : ""}" onclick="togglePick()">${on ? "Remove from My Picks" : "Add to My Picks"}</button>`;
+}
+
+function chart(rows, line) {
+  const r = rows.slice(0, 20).reverse(); if (!r.length) return "";
+  const W = 640, H = 150, pad = 18, bw = (W - pad) / r.length, max = Math.max(line * 1.3, ...r.map(x => x.value), 1);
+  const y = v => H - 16 - (H - 30) * v / max;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Last ${r.length} games against the line">
+    ${r.map((x, i) => `<rect x="${pad + i * bw + 2}" y="${y(Math.max(x.value, 0))}" width="${bw - 4}" height="${Math.max(1, H - 16 - y(Math.max(x.value, 0)))}" rx="2" fill="${x.hit == null ? "#8b95a5" : x.hit ? "#2fbf71" : "#e5534b"}"><title>${x.date} ${x.opp}: ${x.value}</title></rect>
+      <text x="${pad + i * bw + bw / 2}" y="${H - 3}" text-anchor="middle">${esc(x.opp)}</text>`).join("")}
+    <line x1="${pad}" x2="${W}" y1="${y(line)}" y2="${y(line)}" stroke="#e6e9ee" stroke-dasharray="4 4"/>
+    <text x="0" y="${y(line) + 3}">${line}</text></svg>`;
+}
+
+function drawPlayer() {
+  const c = S.cur, d = S.det;
+  const cols = d.columns, av = d.averages;
+  const f = S.logFilter;
+  let rows = d.rows;
+  if (f === "l10") rows = rows.slice(0, 10);
+  if (f === "h2h") rows = rows.filter(r => r.opp_id === c.opp.id);
+  if (f === "venue") rows = rows.filter(r => r.home === c.home);
+  const nonzero = cols.filter(([k]) => d.rows.some(r => r.stats[k]));
+  const seg = [["all", "All"], ["l10", "Last 10"], ["h2h", "Head to head"], ["venue", c.home ? "Home" : "Away"]];
+  const books = (c.prices || []).slice().sort((a, b) => b.price - a.price);
+  $("#drawer").innerHTML = `<div class="dh"><h2>${esc(c.name)}: ${esc(sideTxt(c))} ${vs(c)}</h2><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="sec"><h3>Hit rates</h3>${tiles(c)}</div>
+  <div class="sec"><h3>Last ${Math.min(20, d.rows.length)} games vs ${c.line}</h3>${chart(d.rows, c.line)}</div>
+  <div class="sec"><h3>Averages</h3><div class="scroll"><table><tr><th>Timeframe</th><th>GP</th>${nonzero.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
+    <tr><td>Recent form</td><td>${av.recent.gp}</td>${nonzero.map(([k]) => `<td>${av.recent[k]}</td>`).join("")}</tr>
+    <tr><td>Season</td><td>${av.season.gp}</td>${nonzero.map(([k]) => `<td>${av.season[k]}</td>`).join("")}</tr></table></div></div>
+  <div class="sec"><h3>Signals</h3>
+    ${c.defense ? `<div>${esc(c.opp.abbr)} allows <b>${c.defense.allowed}</b> ${esc(c.label.toLowerCase())} per game to ${esc(c.pos || "players")} — <b>${ord(c.defense.rank)}</b> most of ${c.defense.of} teams logged (${c.side === "over" ? (c.defense.rank <= c.defense.of / 3 ? "favorable" : c.defense.rank > 2 * c.defense.of / 3 ? "tough" : "neutral") : (c.defense.rank > 2 * c.defense.of / 3 ? "favorable" : c.defense.rank <= c.defense.of / 3 ? "tough" : "neutral")} for the ${c.side}).</div>` : `<div class="t" style="color:var(--mute)">Not enough games on ${esc(c.opp.abbr)}'s defense yet.</div>`}
+    <div style="margin-top:6px;color:var(--mute)">Median last 10: ${d.median ?? "–"}</div></div>
+  ${books.length ? `<div class="sec"><h3>Price comparison</h3><div class="books">${books.map(b => `<div><span>${esc(b.book)}</span><b>${odds(b.price)}</b></div>`).join("")}</div></div>` : ""}
+  <div class="sec">${pickBtn(c)}</div>
+  <div class="sec"><h3>Game log</h3><div class="seg">${seg.map(([k, n]) => `<button class="tab ${k === f ? "on" : ""}" onclick="S.logFilter='${k}';drawPlayer()">${n}</button>`).join("")}</div>
+  <div class="scroll"><table><tr><th>Date</th><th>Vs</th><th>Result</th><th>${esc(c.label)}</th>${nonzero.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
+  ${rows.map(r => `<tr><td>${mdy(r.date)}</td><td>${r.home ? "" : "@"}${esc(r.opp)}</td><td>${esc(r.result)}</td>
+    <td class="${r.hit == null ? "" : r.hit ? "hit" : "miss"}">${r.value}</td>${nonzero.map(([k]) => `<td>${r.stats[k]}</td>`).join("")}</tr>`).join("")}
+  </table></div></div>`;
+}
+
+function drawTeam() {
+  const c = S.cur, rows = S.det.rows;
+  $("#drawer").innerHTML = `<div class="dh"><h2>${esc(c.team.name)}: ${esc(sideTxt(c))} ${vs(c)}</h2><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="sec"><h3>Hit rates</h3>${tiles(c)}</div><div class="sec">${pickBtn(c)}</div>
+  <div class="sec"><h3>Game log</h3><div class="scroll"><table><tr><th>Date</th><th>Vs</th><th>Score</th><th>Spread</th><th>Cover</th><th>Total</th><th>Game pts</th></tr>
+  ${rows.map(r => `<tr><td>${mdy(r.date)}</td><td>${r.home ? "" : "@"}${esc(r.opp)}</td>
+    <td class="${r.pts > r.opp_pts ? "hit" : "miss"}">${r.pts > r.opp_pts ? "W" : "L"} ${r.pts}-${r.opp_pts}</td>
+    <td>${r.spread == null ? "–" : (r.spread > 0 ? "+" : "") + r.spread}</td><td class="${r.cover == null ? "" : r.cover ? "hit" : "miss"}">${r.cover == null ? "–" : r.cover ? "✓" : "✗"}</td>
+    <td>${r.total ?? "–"}</td><td>${r.pts + r.opp_pts}</td></tr>`).join("")}</table></div></div>`;
+}
+
+/* ------------------------------------------------ picks */
+function savePicks() { localStorage.setItem("pl_picks", JSON.stringify(S.picks)); renderTabs(); }
+function togglePick() {
+  const c = S.cur, id = pickId(c), i = S.picks.findIndex(p => p.id === id);
+  if (i >= 0) S.picks.splice(i, 1);
+  else S.picks.push({id, league: S.league, name: c.kind === "team" ? c.team.name : c.name, prop: sideTxt(c), vs: vs(c),
+    date: c.date, price: c.price, p: c.score, hit: `${c.recent.k}/${c.recent.n}`});
+  savePicks(); c.kind === "team" ? drawTeam() : drawPlayer(); render();
+}
+function renderPicks() {
+  const P = S.picks;
+  if (!P.length) { $("#main").innerHTML = `<div class="empty">No picks yet. Open any trend and tap “Add to My Picks”.</div>`; return; }
+  const priced = P.every(p => p.price != null);
+  const dec = priced ? P.reduce((a, p) => a * (p.price > 0 ? 1 + p.price / 100 : 1 + 100 / -p.price), 1) : null;
+  const am = dec == null ? null : dec >= 2 ? Math.round((dec - 1) * 100) : Math.round(-100 / (dec - 1));
+  const prob = P.reduce((a, p) => a * p.p, 1);
+  $("#main").innerHTML = `<div class="slip">${P.map((p, i) => `<div class="row"><div><b>${esc(p.name)}</b> <span style="color:var(--mute)">${esc(p.vs)} · ${esc(p.league.toUpperCase())}</span><br>${esc(p.prop)} ${odds(p.price)} <span class="chip">${p.hit}</span></div>
+    <button class="x" onclick="S.picks.splice(${i},1);savePicks();renderPicks()">×</button></div>`).join("")}
+    <div class="row"><div>${P.length}-leg combo<br><span style="color:var(--mute)">Model chance if legs were independent: ${(prob * 100).toFixed(1)}%</span></div>
+    <div style="text-align:right"><b>${am == null ? "add priced legs for odds" : odds(am)}</b></div></div>
+    <button class="btn ghost" onclick="S.picks=[];savePicks();renderPicks()">Clear all</button></div>`;
+}
+boot();
+</script>
+</body>
+</html>
