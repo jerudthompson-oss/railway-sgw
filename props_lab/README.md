@@ -15,7 +15,8 @@ props_lab/
 ├── backend/
 │   ├── server.py              HTTP server, JSON API, refresh loop
 │   ├── espn_client.py         ESPN schedules, upcoming games, box-score parsing, disk cache
-│   ├── trend_engine.py        hit-rate math: windows, H2H, venue, defense rank, team trends
+│   ├── trend_engine.py        hit-rate math: windows, H2H, venue, defense rank, roles, team trends, Alt Ups board
+│   ├── splits.py              game context (timeslot, rest, spread, role), splits table, Alt Ups math
 │   └── odds_client.py         optional real lines and prices (The Odds API)
 ├── web/
 │   └── index.html             current front end (cards, filters, detail panel, My Picks)
@@ -36,6 +37,20 @@ props_lab/
   home/away split, plus the opponent's defensive rank for that stat.
 - **Team trends**: win, cover the spread and game over/under, against
   ESPN's closing lines.
+- **Roles and timeslots**: every card shows the player's role tonight
+  (football: QB1, RB1/RB2, WR1–WR4, TE1/TE2 by usage over the team's last 3
+  games, positions from ESPN rosters; NBA: Starter/Bench), the kickoff window
+  (Noon / Afternoon / Prime / After dark in ET; NBA Matinee / Evening / Late),
+  rest (short week, back-to-back) and his hit rate in that role and timeslot.
+  Filter the board by role and timeslot.
+- **Splits layer** (detail panel): hit rate and average for the prop split by
+  venue, timeslot, day, rest, favorite/underdog, win/loss, role that game,
+  opponent defense tier and season, with tonight's bucket highlighted.
+- **Alt Ups**: for players you like, how often and how far they blow past
+  their main line over the last 20 games: hit rate and fair price at each rung
+  above it, average and best margin when they clear, and how often they clear
+  by 25% and 50%. Its own tab ranks tonight's biggest blow-up candidates; the
+  main line is the book's when `ODDS_API_KEY` is set, otherwise the recent median.
 - **Cheatsheet**: props that hit in 100% of recent games.
 - **Detail panel**: hit-rate tiles, last-20 chart against the line, averages,
   defense signal, price comparison (with an odds key), full game log with
@@ -76,12 +91,20 @@ redeploys.
 | `MIN_RATE` / `MIN_GAMES` | `0.7` / `3` | bar for a card |
 | `DATA_DIR` | `/tmp/props_lab` | box-score cache |
 | `ODDS_API_KEY` | – | real lines and prices |
+| `ROLE_GAMES` | `3` | games used to set tonight's role |
+| `TIMESLOTS_FOOTBALL` | `Early=00:00,Noon=11:00,Afternoon=15:00,Prime=19:00,After dark=22:00` | kickoff windows, ET |
+| `TIMESLOTS_BASKETBALL` | `Matinee=00:00,Evening=18:00,Late=21:30` | tip-off windows, ET |
 
 ## Known limits
 
 - Football box scores only list players who recorded a stat, so a shut-out
   receiver has no row that game; overs on low-volume players read a little high.
-- Football positions are inferred from stat lines, so TEs show as WR.
+- Positions come from current ESPN rosters; players no longer on a roster
+  fall back to positions inferred from stat lines.
+- A game's role is its usage rank among teammates *in the box score*, so a
+  back who did not record a stat is not ranked that game.
+- Opponent-defense tiers in the splits use this season's ranks for past games
+  too (a small look-ahead).
 - Opponent defensive rank is among teams in the logged games, not the league.
 - No injuries, lineups, weather or quarter markets yet (see the roadmap).
 - Research only: past hit rates do not predict results.

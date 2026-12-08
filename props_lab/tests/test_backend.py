@@ -112,3 +112,66 @@ class EngineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import splits as sp  # noqa: E402
+
+
+class SplitsTests(unittest.TestCase):
+    def test_timeslots_eastern(self):
+        self.assertEqual(sp.timeslot("football", "2026-11-28T17:00Z"), "Noon")        # 12:00 ET
+        self.assertEqual(sp.timeslot("football", "2026-11-29T00:30Z"), "Prime")       # 7:30 PM ET
+        self.assertEqual(sp.timeslot("football", "2026-11-29T03:30Z"), "After dark")  # 10:30 PM ET
+        self.assertEqual(sp.timeslot("basketball", "2026-11-19T00:00Z"), "Evening")   # 7:00 PM ET
+        self.assertEqual(sp.day_type("2026-11-28T17:00Z"), "Saturday")
+
+    def test_rest(self):
+        self.assertEqual(sp.rest_bucket("basketball", 1), "Back-to-back")
+        self.assertEqual(sp.rest_bucket("football", 4), "Short week")
+        self.assertEqual(sp.rest_bucket("football", 14), "Extra rest")
+        self.assertEqual(sp.days_between("2026-11-20T00:30Z", "2026-11-19T00:30Z"), 1)
+
+    def test_alt_ups(self):
+        a = sp.alt_ups([30, 10, 20, 15, 25], 14.5, 5, rungs=2)
+        self.assertEqual([(r["line"], r["k"]) for r in a["ladder"]], [(14.5, 4), (19.5, 3), (24.5, 2)])
+        self.assertEqual(a["over"]["k"], 4)
+        self.assertEqual(a["over"]["avg_margin"], round((15.5 + 5.5 + 0.5 + 10.5) / 4, 1))
+        self.assertEqual(a["plus50"]["k"], 2)   # 30 and 25 are >= 21.75
+        self.assertEqual(sp.american(0.5), -100)
+        self.assertEqual(sp.american(0.25), 300)
+        self.assertEqual(sp.main_line([17, 17, 17]), 16.5)
+
+    def test_splits_flags_tonight(self):
+        rows = [{"hit": True, "value": 20, "ctx": {"Venue": "Home"}},
+                {"hit": False, "value": 5, "ctx": {"Venue": "Away"}},
+                {"hit": True, "value": 18, "ctx": {"Venue": "Home"}}]
+        venue = sp.splits(rows, {"Venue": "Home"}, "basketball")[0]
+        self.assertEqual(venue["group"], "Venue")
+        self.assertEqual(venue["buckets"][0], {"label": "Home", "k": 2, "n": 2, "avg": 19.0, "tonight": True})
+
+    def test_roster_parse(self):
+        cfb = espn.parse_roster(fixture("espn_ncaaf_team_roster"))
+        nba = espn.parse_roster(fixture("espn_nba_team_roster"))
+        self.assertIn("TE", cfb.values())
+        self.assertTrue(nba and all(nba.values()))
+
+
+class RoleTests(unittest.TestCase):
+    def test_football_roles_use_roster(self):
+        g = espn.parse_summary("ncaaf", "401856760", fixture("espn_ncaaf_game_summary"))
+        roster = espn.parse_roster(fixture("espn_ncaaf_team_roster"))
+        lg = trends.League("ncaaf", "football", [g], [], "", roster)
+        uga = [p for p in g["players"] if p["team_id"] == g["home"]["id"]]
+        rbs = sorted((p for p in uga if lg.people[p["id"]]["pos"] == "RB"),
+                     key=lambda p: -p["stats"].get("rush_att", 0))
+        self.assertEqual(lg._entry(rbs[0]["id"], g["gid"])["role"], "RB1")
+        self.assertEqual(lg.role_now(rbs[0]["id"]), "RB1")
+        tes = [p for p in uga if roster.get(p["id"]) == "TE"]
+        for p in tes:
+            self.assertTrue(lg._entry(p["id"], g["gid"]).get("role", "TE").startswith("TE"))
+
+    def test_nba_starter_roles(self):
+        g = espn.parse_summary("nba", "401910007", fixture("espn_nba_game_summary"))
+        lg = trends.League("nba", "basketball", [g], [])
+        coward = next(p for p in g["players"] if p["name"] == "Cedric Coward")
+        self.assertEqual(lg.role_now(coward["id"]), "Starter")

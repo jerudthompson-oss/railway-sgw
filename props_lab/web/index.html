@@ -72,6 +72,15 @@ svg text{fill:var(--mute);font-size:10px}
 .slip{max-width:640px;padding-top:12px}
 .slip .row{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
 .foot{color:var(--mute);font-size:12px;margin-top:24px}
+.ctx{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.ladder{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px;margin:8px 0}
+.rung{background:var(--panel2);border-radius:8px;padding:6px 7px;text-align:center}
+.rung .l{font-size:11px;color:var(--mute)}.rung .p{font-weight:800;font-size:15px}.rung .o{font-size:11px;color:var(--mute)}
+.sp{margin-bottom:12px}.sp .g{font-size:12px;color:var(--mute);margin-bottom:4px}
+.sp .bk{display:grid;grid-template-columns:1fr 48px 50px 78px;white-space:nowrap;gap:6px;align-items:center;padding:5px 8px;border-radius:8px;font-variant-numeric:tabular-nums}
+.sp .bk.t{background:rgba(91,140,255,.12);outline:1px solid rgba(91,140,255,.45)}
+.sp .bk span:not(:first-child){text-align:right}
+.tag{font-size:10px;background:var(--acc);color:#fff;border-radius:4px;padding:0 4px;margin-left:6px}
 @media (max-width:600px){.status{display:none}.tiles .v{font-size:18px}.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -89,6 +98,8 @@ svg text{fill:var(--mute);font-size:10px}
   <select id="fMarket"><option value="">All markets</option></select>
   <select id="fSide"><option value="">Over &amp; under</option><option value="over">Over</option><option value="under">Under</option></select>
   <select id="fMin"><option value="0.7">70%+</option><option value="0.8">80%+</option><option value="0.9">90%+</option><option value="1">100%</option></select>
+  <select id="fRole"><option value="">All roles</option></select>
+  <select id="fSlot"><option value="">All timeslots</option></select>
   <select id="fSort"><option value="score">Best overall</option><option value="recent">Recent %</option><option value="sample">Biggest sample</option><option value="edge">Edge vs odds</option><option value="defense">Soft defense</option></select>
   <input id="fQ" placeholder="Search player or team">
 </div>
@@ -124,7 +135,7 @@ async function boot() {
 function renderTabs() {
   $("#leagues").innerHTML = S.leagues.map(l =>
     `<button class="tab ${l.key === S.league ? "on" : ""}" onclick="setLeague('${l.key}')">${esc(l.name)}</button>`).join("");
-  const views = [["player", "Player"], ["team", "Team"], ["sheet", "Cheatsheet"], ["picks", "My Picks"]];
+  const views = [["player", "Player"], ["team", "Team"], ["alt", "Alt Ups"], ["sheet", "Cheatsheet"], ["picks", "My Picks"]];
   $("#views").innerHTML = views.map(([k, n]) => `<button class="tab ${k === S.view ? "on" : ""}" onclick="setView('${k}')">${n}${
     k === "picks" && S.picks.length ? `<span class="n">${S.picks.length}</span>` : ""}</button>`).join("");
   const l = S.leagues.find(x => x.key === S.league) || {};
@@ -138,7 +149,7 @@ async function load() {
   renderTabs();
   $("#filters").style.display = S.view === "picks" ? "none" : "";
   if (S.view === "picks") return renderPicks();
-  const kind = S.view === "team" ? "team" : "player";
+  const kind = S.view === "team" ? "team" : S.view === "alt" ? "alt" : "player";
   const d = await j(`/api/trends?league=${S.league}&kind=${kind}`);
   S.data = d; S.updated = d.updated;
   const gsel = $("#fGame"), cur = gsel.value;
@@ -149,16 +160,25 @@ async function load() {
   msel.innerHTML = `<option value="">All markets</option>` + labels.sort().map(m => `<option>${esc(m)}</option>`).join("");
   msel.value = labels.includes(mcur) ? mcur : "";
   if (S.view === "sheet") $("#fMin").value = "1";
+  const fill = (sel, vals, all) => { const el = $(sel), cur = el.value; el.innerHTML = `<option value="">${all}</option>` +
+    vals.map(v => `<option>${esc(v)}</option>`).join(""); el.value = vals.includes(cur) ? cur : ""; };
+  const roleOrder = r => (r.match(/^[A-Z]+/) || [""])[0] + (r.match(/\d+/) || ["0"])[0].padStart(2, "0");
+  fill("#fRole", [...new Set(d.trends.map(t => t.role).filter(Boolean))].sort((a, b) => roleOrder(a) < roleOrder(b) ? -1 : 1), "All roles");
+  fill("#fSlot", [...new Set(d.trends.map(t => t.slot).filter(Boolean))], "All timeslots");
+  $("#fMin").style.display = $("#fSide").style.display = S.view === "alt" ? "none" : "";
   render();
 }
 
 function filtered() {
   const g = $("#fGame").value, m = $("#fMarket").value, sd = $("#fSide").value, q = $("#fQ").value.trim().toLowerCase();
-  const min = parseFloat($("#fMin").value), sort = $("#fSort").value;
+  const min = S.view === "alt" ? 0 : parseFloat($("#fMin").value), sort = $("#fSort").value;
+  const role = $("#fRole").value, slot = $("#fSlot").value;
   let t = (S.data.trends || []).filter(c => (!g || c.gid === g) && (!sd || c.side === sd) &&
     (!m || c.label === m || (m === "Spread" && c.market === "ats") || (m === "Game Pts" && c.market === "total")) &&
     (!q || (c.name + " " + c.team.abbr + " " + c.opp.abbr).toLowerCase().includes(q)) &&
-    c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3));
+    (!role || c.role === role) && (!slot || c.slot === slot) &&
+    (S.view === "alt" || (c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3))));
+  if (S.view === "alt") return t;
   const key = {score: c => c.score, recent: c => c.recent.k / c.recent.n + c.recent.n / 1000, sample: c => c.recent.n + c.recent.k / c.recent.n,
     edge: c => c.edge ?? -9, defense: c => c.defense ? (c.side === "over" ? -c.defense.rank : c.defense.rank) : -999}[sort];
   return t.sort((a, b) => key(b) - key(a));
@@ -181,9 +201,25 @@ function card(c, i) {
     ${hrRow(`Hit in ${r.k} of last ${r.n} games`, r.k, r.n)}
     ${h.n ? hrRow(`Hit in ${h.k} of last ${h.n} vs ${esc(c.opp.abbr)}`, h.k, h.n) : hrRow(`No games vs ${esc(c.opp.abbr)} logged`, 0, 0)}
     ${hrRow(`Hit in ${v.k} of last ${v.n} ${c.home ? "home" : "away"} games`, v.k, v.n)}
-    <div style="margin-top:8px">${def}${edge}</div></div>`;
+    ${c.role_split && c.role_split.n && c.role ? hrRow(`As ${esc(c.role)}: hit in ${c.role_split.k} of ${c.role_split.n}`, c.role_split.k, c.role_split.n) : ""}
+    <div class="ctx">${c.role ? `<span class="chip">${esc(c.role)}</span>` : ""}${c.slot ? `<span class="chip">${esc(c.slot)}</span>` : ""}${
+      c.rest && /Back|Short/.test(c.rest) ? `<span class="chip b">${esc(c.rest)}</span>` : ""}${
+      c.slot_split && c.slot_split.n >= 3 ? `<span class="chip ${c.slot_split.k / c.slot_split.n >= .7 ? "g" : ""}">${esc(c.slot)} ${c.slot_split.k}/${c.slot_split.n}</span>` : ""}${
+      c.blast && c.blast.k ? `<span class="chip g">+50% blowout ${c.blast.k}/${c.blast.n}</span>` : ""}${def}${edge}</div></div>`;
 }
 const mdy = d => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(2, 4)}`;
+function altCard(c, i) {
+  const a = c.alt, o = a.over;
+  return `<div class="card" onclick="openDetail(${i})">
+    <div class="top"><span>${vs(c)} · ${day(c.date)}</span><span>${c.role ? esc(c.role) + " · " : ""}${esc(c.slot || "")}</span></div>
+    <div class="who">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : ""}<span class="nm">${esc(c.short)}</span>
+      <span class="pos">${esc(c.pos || "")} ${esc(c.team.abbr)}</span></div>
+    <div class="prop"><span class="p">${esc(c.label)} · ${c.book_line ? "book" : "median"} line ${c.line}</span></div>
+    <div class="ladder">${a.ladder.slice(1).map(r => `<div class="rung"><div class="l">${r.line}+</div>
+      <div class="p" style="color:${col(Math.round(r.pct * 100) + 25)}">${Math.round(r.pct * 100)}%</div><div class="o">fair ${odds(r.fair) || "–"}</div></div>`).join("")}</div>
+    <div class="ctx"><span class="chip g">+50%: ${a.plus50.k}/${a.plus50.n}</span><span class="chip">+25%: ${a.plus25.k}/${a.plus25.n}</span>
+      <span class="chip">clears by +${o.avg_margin} avg</span><span class="chip">best ${o.best}</span></div></div>`;
+}
 const ord = n => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
 
 function render() {
@@ -191,11 +227,12 @@ function render() {
   if (d.loading && !d.trends.length) { $("#main").innerHTML = `<div class="empty">Building game logs for ${esc(S.league)}… the first load reads every box score and can take a few minutes.</div>`; return; }
   const t = filtered(); S.list = t;
   if (!t.length) { $("#main").innerHTML = `<div class="empty">${d.error ? "Error: " + esc(d.error) : d.games.length ? "No trends match these filters." : "No upcoming games in the window."}</div>`; return; }
-  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(card).join("")}</div>` +
+  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : card).join("")}</div>` +
     (t.length > S.shown ? `<button class="more" onclick="S.shown+=60;render()">Show more (${t.length - S.shown})</button>` : "") +
+    (S.view === "alt" ? `<div class="foot">Alt Ups: how often each player clears his main line by 25% and 50% over the last 20 games, and the hit rate and fair price for each rung above it. Compare the fair price with your book's alt line price.</div>` : "") +
     `<div class="foot">${t.length} trends · lines ${S.oddsOn ? "from sportsbooks where available, otherwise" : "are"} alt-line rungs from each player's own range · history from ESPN box scores. For research only; past hit rates do not predict results.</div>`;
 }
-["#fGame", "#fMarket", "#fSide", "#fMin", "#fSort"].forEach(s => $(s).addEventListener("change", () => { S.shown = 60; render(); }));
+["#fGame", "#fMarket", "#fSide", "#fMin", "#fSort", "#fRole", "#fSlot"].forEach(s => $(s).addEventListener("change", () => { S.shown = 60; render(); }));
 $("#fQ").addEventListener("input", () => { S.shown = 60; render(); });
 
 /* ------------------------------------------------ detail */
@@ -207,10 +244,27 @@ async function openDetail(i) {
   $("#drawer").innerHTML = `<div class="dh"><h2>Loading…</h2><button class="x" onclick="closeDrawer()">×</button></div>`;
   $("#dr").classList.add("open");
   if (c.kind === "team") { S.det = await j(`/api/team?league=${S.league}&tid=${c.tid}`); return drawTeam(); }
-  S.det = await j(`/api/player?league=${S.league}&pid=${c.pid}&market=${c.market}&line=${c.line}&side=${c.side}`);
+  S.det = await j(`/api/player?league=${S.league}&pid=${c.pid}&market=${c.market}&line=${c.line}&side=${c.side}&gid=${c.gid}`);
+  if (c.kind === "alt") { c.recent = c.recent || hr(S.det.rows.slice(0, 20)); c.h2h = c.h2h || hr(S.det.rows.filter(r => r.opp_id === c.opp.id).slice(0, 10));
+    c.venue = c.venue || hr(S.det.rows.filter(r => r.home === c.home).slice(0, 20)); }
   drawPlayer();
 }
 
+const hr = rows => { const g = rows.filter(r => r.hit != null); return {k: g.filter(r => r.hit).length, n: g.length}; };
+function splitsSec(d) {
+  if (!d.splits || !d.splits.length) return "";
+  return `<div class="sec"><h3>Splits · ${esc(S.cur.side)} ${S.cur.line}</h3>${d.splits.map(g => `<div class="sp"><div class="g">${esc(g.group)}</div>
+    ${g.buckets.map(b => { const p = pct(b.k, b.n); return `<div class="bk ${b.tonight ? "t" : ""}"><span>${esc(b.label)}${b.tonight ? '<span class="tag">tonight</span>' : ""}</span>
+      <span style="color:${col(p)};font-weight:700">${p == null ? "–" : p + "%"}</span><span style="color:var(--mute)">${b.k}/${b.n}</span><span>avg ${b.avg}</span></div>`; }).join("")}</div>`).join("")}</div>`;
+}
+function altSec(d) {
+  const a = d.alt; if (!a || !a.n) return "";
+  return `<div class="sec"><h3>Alt Ups · from ${a.line} (last ${a.n})</h3>
+    <div class="ladder">${a.ladder.map(r => `<div class="rung"><div class="l">${r.line}+</div><div class="p" style="color:${col(Math.round(r.pct * 100) + 25)}">${Math.round(r.pct * 100)}%</div>
+      <div class="o">${r.k}/${r.n} · fair ${odds(r.fair) || "–"}</div></div>`).join("")}</div>
+    <div>When he clears ${a.line}: by <b>+${a.over.avg_margin}</b> on average (median +${a.over.median_margin}), best game <b>${a.over.best}</b>.</div>
+    <div style="color:var(--mute);margin-top:4px">Clears by 25%+ in ${a.plus25.k} of ${a.plus25.n} · by 50%+ in ${a.plus50.k} of ${a.plus50.n}. Fair = price that would break even at that hit rate.</div></div>`;
+}
 function tiles(c) {
   const t = (k, a, b, s) => `<div class="tile"><div class="k">${k}</div><div class="v" style="color:${col(pct(a, b))}">${b ? pct(a, b) + "%" : "–"}</div><div class="s">${s}</div></div>`;
   return `<div class="tiles">${t("Recent form", c.recent.k, c.recent.n, `${c.recent.k}/L${c.recent.n} games`)}
@@ -247,6 +301,7 @@ function drawPlayer() {
   $("#drawer").innerHTML = `<div class="dh"><h2>${esc(c.name)}: ${esc(sideTxt(c))} ${vs(c)}</h2><button class="x" onclick="closeDrawer()">×</button></div>
   <div class="sec"><h3>Hit rates</h3>${tiles(c)}</div>
   <div class="sec"><h3>Last ${Math.min(20, d.rows.length)} games vs ${c.line}</h3>${chart(d.rows, c.line)}</div>
+  ${altSec(d)}${splitsSec(d)}
   <div class="sec"><h3>Averages</h3><div class="scroll"><table><tr><th>Timeframe</th><th>GP</th>${nonzero.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
     <tr><td>Recent form</td><td>${av.recent.gp}</td>${nonzero.map(([k]) => `<td>${av.recent[k]}</td>`).join("")}</tr>
     <tr><td>Season</td><td>${av.season.gp}</td>${nonzero.map(([k]) => `<td>${av.season[k]}</td>`).join("")}</tr></table></div></div>
@@ -256,9 +311,9 @@ function drawPlayer() {
   ${books.length ? `<div class="sec"><h3>Price comparison</h3><div class="books">${books.map(b => `<div><span>${esc(b.book)}</span><b>${odds(b.price)}</b></div>`).join("")}</div></div>` : ""}
   <div class="sec">${pickBtn(c)}</div>
   <div class="sec"><h3>Game log</h3><div class="seg">${seg.map(([k, n]) => `<button class="tab ${k === f ? "on" : ""}" onclick="S.logFilter='${k}';drawPlayer()">${n}</button>`).join("")}</div>
-  <div class="scroll"><table><tr><th>Date</th><th>Vs</th><th>Result</th><th>${esc(c.label)}</th>${nonzero.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
+  <div class="scroll"><table><tr><th>Date</th><th>Vs</th><th>Result</th><th>${esc(c.label)}</th><th>Role</th><th>Slot</th>${nonzero.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
   ${rows.map(r => `<tr><td>${mdy(r.date)}</td><td>${r.home ? "" : "@"}${esc(r.opp)}</td><td>${esc(r.result)}</td>
-    <td class="${r.hit == null ? "" : r.hit ? "hit" : "miss"}">${r.value}</td>${nonzero.map(([k]) => `<td>${r.stats[k]}</td>`).join("")}</tr>`).join("")}
+    <td class="${r.hit == null ? "" : r.hit ? "hit" : "miss"}">${r.value}</td><td>${esc(r.role || "")}</td><td>${esc(r.slot || "")}</td>${nonzero.map(([k]) => `<td>${r.stats[k]}</td>`).join("")}</tr>`).join("")}
   </table></div></div>`;
 }
 

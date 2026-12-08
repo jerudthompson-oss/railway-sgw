@@ -147,12 +147,31 @@ def parse_summary(league: str, gid: str, summary: dict) -> dict:
                     "pos": (ath.get("position") or {}).get("abbreviation", ""),
                     "team_id": team_id, "stats": {}})
                 p["stats"].update(line)
+                if sport == "basketball" and row.get("starter") is not None:
+                    p["starter"] = bool(row.get("starter"))
     if sport == "basketball":
         # Basketball players who logged no minutes are not a game played.
         players = {k: p for k, p in players.items() if p["stats"].get("min", 0) > 0}
     return {"gid": gid, "league": league, "date": comp.get("date", ""),
             "home": sides.get("home", {}), "away": sides.get("away", {}),
             "line": _line(summary.get("pickcenter")), "players": list(players.values())}
+
+
+# ---------------------------------------------------------------- rosters
+def parse_roster(data: dict) -> dict[str, str]:
+    """athlete id -> position abbreviation. Football rosters come grouped
+    (offense/defense/special teams); basketball rosters are a flat list."""
+    out = {}
+    for a in data.get("athletes", []):
+        for item in a.get("items", [a]):
+            pos = (item.get("position") or {}).get("abbreviation")
+            if item.get("id") and pos:
+                out[str(item["id"])] = pos
+    return out
+
+
+def team_roster(league: str, team_id: str) -> dict[str, str]:
+    return parse_roster(get(league, f"/teams/{team_id}/roster"))
 
 
 # ---------------------------------------------------------------- schedules

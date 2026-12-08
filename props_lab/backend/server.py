@@ -18,6 +18,9 @@ Environment variables (all optional):
   MIN_GAMES       smallest recent window (default 3)
   DATA_DIR        box-score cache (default /tmp/props_lab; mount a volume to keep it)
   ODDS_API_KEY    The Odds API key for real player-prop lines (optional)
+  ROLE_GAMES      games used to set a player's role tonight (default 3)
+  TIMESLOTS_FOOTBALL / TIMESLOTS_BASKETBALL   kickoff windows in ET, e.g.
+                  "Noon=11:00,Afternoon=15:00,Prime=19:00,After dark=22:00"
 """
 from __future__ import annotations
 
@@ -46,7 +49,7 @@ for part in os.environ.get("DAYS_AHEAD", "").split(","):
         DAYS[k.strip()] = int(v)
 
 lock = threading.Lock()
-state: dict[str, dict] = {lg: {"model": None, "player": [], "team": [], "updated": 0, "error": None,
+state: dict[str, dict] = {lg: {"model": None, "player": [], "team": [], "alt": [], "updated": 0, "error": None,
                                "loading": True, "games": 0} for lg in LEAGUES}
 
 
@@ -72,15 +75,19 @@ def refresh(league: str) -> None:
         for ids, _year in pool.map(lambda t: _safe(team_games, league, t), teams):
             gids.update(ids)
         games = [g for g in pool.map(lambda gid: _safe(espn.fetch_game, league, gid), sorted(gids)) if g]
+        positions: dict[str, str] = {}
+        if sport == "football":  # real positions (TE vs WR, K) from current rosters
+            for r in pool.map(lambda t: _safe(espn.team_roster, league, t), teams):
+                positions.update(r or {})
     season_start = _season_start(league, games)
-    model = trends.League(league, sport, games, upcoming, season_start)
+    model = trends.League(league, sport, games, upcoming, season_start, positions)
     book = odds.lines(league, sport)
-    player, team = model.player_trends(book), model.team_trends()
+    player, team, alt = model.player_trends(book), model.team_trends(), model.alt_board(book)
     with lock:
-        state[league].update(model=model, player=player, team=team, updated=time.time(), error=None,
-                             loading=False, games=len(games), upcoming=upcoming)
+        state[league].update(model=model, player=player, team=team, alt=alt, updated=time.time(),
+                             error=None, loading=False, games=len(games), upcoming=upcoming)
     print(f"{league}: {len(upcoming)} upcoming, {len(games)} games, {len(player)} player + "
-          f"{len(team)} team trends in {time.time() - t0:.0f}s", flush=True)
+          f"{len(team)} team trends, {len(alt)} alt ups in {time.time() - t0:.0f}s", flush=True)
 
 
 def _season_start(league: str, games: list[dict]) -> str:
@@ -132,6 +139,8 @@ def api(path: str, q: dict) -> tuple[int, dict]:
         model = st["model"]
     if path == "/api/trends":
         kind = one.get("kind", "player")
+        if kind not in ("player", "team", "alt"):
+            return 400, {"error": "kind must be player, team or alt"}
         return 200, {"league": lg, "kind": kind, "updated": st["updated"], "loading": st["loading"],
                      "error": st["error"], "trends": st.get(kind, [])[:int(one.get("limit", 3000))],
                      "games": [{k: g[k] for k in ("gid", "date", "home", "away", "line")}
@@ -140,7 +149,8 @@ def api(path: str, q: dict) -> tuple[int, dict]:
         return 503, {"error": "still loading"}
     if path == "/api/player":
         try:
-            return 200, model.player_detail(one["pid"], one["market"], float(one["line"]), one["side"])
+            return 200, model.player_detail(one["pid"], one["market"], float(one["line"]), one["side"],
+                                            one.get("gid"))
         except (KeyError, ValueError) as exc:
             return 400, {"error": f"bad request: {exc}"}
     if path == "/api/team":

@@ -11,6 +11,9 @@ connector or tool that does the work (see 03_tools_and_connectors.md).
 | First real-data run of the current backend (NBA, NFL, CFB) | Claude Code | Trends built from live ESPN; numbers spot-checked against ESPN pages |
 | Deploy current version on Railway (`APP=props_lab`) | You or Railway token | Public URL loads |
 
+## Done since the plan
+- Splits layer, roles (your cfb_research depth definition), timeslots, rest, Alt Ups tab and detail.
+
 ## Phase 1 — Look and feel (1–2 sessions)
 | Task | Who |
 |---|---|
