@@ -104,7 +104,7 @@ Revenue = subscriptions + sportsbook affiliate offers on every price row.
 
 | Feature | Prop Lab |
 |---|---|
-| Player trend cards with recent / H2H / venue hit rates | yes, same math (`trends.py`) |
+| Player trend cards with recent / H2H / venue hit rates | yes, same math (`backend/trend_engine.py`) |
 | Best-window recent form, min 3 games, multi-season log | yes (current + previous season) |
 | Team trends | yes: win, cover the spread, game over/under, from ESPN's closing lines |
 | Detail panel: hit rates, stat table, full game log with hit marks and filters | yes |

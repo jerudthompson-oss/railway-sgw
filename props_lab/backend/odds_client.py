@@ -12,8 +12,8 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from espn import session
-from trends import norm
+from espn_client import session
+from trend_engine import norm
 
 KEY = os.environ.get("ODDS_API_KEY", "").strip()
 API = "https://api.the-odds-api.com/v4"

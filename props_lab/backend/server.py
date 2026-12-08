@@ -4,9 +4,9 @@ Every REFRESH_MIN minutes, for each league in LEAGUES:
   1. read upcoming games from ESPN's scoreboard,
   2. read every playing team's schedule (this season and SEASONS_BACK before),
   3. fetch any finished box score not yet cached on disk,
-  4. rebuild hit-rate trends (trends.py), with real lines if ODDS_API_KEY is set.
+  4. rebuild hit-rate trends (trend_engine.py), with real lines if ODDS_API_KEY is set.
 
-Serves index.html and a small JSON API. No API keys needed.
+Serves web/index.html and a small JSON API. No API keys needed.
 
 Environment variables (all optional):
   PORT            set by Railway
@@ -31,9 +31,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import espn
-import odds
-import trends
+import espn_client as espn
+import odds_client as odds
+import trend_engine as trends
 
 HERE = Path(__file__).parent
 LEAGUES = [x.strip() for x in os.environ.get("LEAGUES", "ncaaf,nfl,nba").split(",") if x.strip() in espn.LEAGUES]
@@ -165,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             code, body = api(u.path, parse_qs(u.query))
             return self._send(code, "application/json", json.dumps(body, default=str).encode())
         if u.path in ("/", "/index.html"):
-            return self._send(200, "text/html; charset=utf-8", (HERE / "index.html").read_bytes())
+            return self._send(200, "text/html; charset=utf-8", (HERE.parent / "web" / "index.html").read_bytes())
         if u.path == "/health":
             return self._send(200, "text/plain", b"ok")
         self._send(404, "text/plain", b"not found")

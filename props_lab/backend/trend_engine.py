@@ -7,7 +7,7 @@ the player's game log three ways, the same three the cards show:
   h2h     - every logged game against tonight's opponent
   venue   - the last 20 home (or away) games, matching tonight
 
-Lines come from a sportsbook feed when one is configured (odds.py). Without
+Lines come from a sportsbook feed when one is configured (odds_client.py). Without
 one, each market has a ladder of alt lines; the engine keeps the most
 demanding rung that still clears the hit-rate bar (the highest Over, the
 lowest Under), so cards are not padded with trivial lines like Over 0.5.

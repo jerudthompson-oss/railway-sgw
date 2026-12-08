@@ -15,6 +15,6 @@ app = os.environ.get("APP", "").strip().lower()
 if app not in ("sgw", "cfb_live", "props_lab"):
     app = "sgw" if os.environ.get("RESEND_API_KEY") else "cfb_live"
 
-script = ROOT / {"sgw": "main.py", "cfb_live": "cfb_live/app.py", "props_lab": "props_lab/app.py"}[app]
+script = ROOT / {"sgw": "main.py", "cfb_live": "cfb_live/app.py", "props_lab": "props_lab/backend/server.py"}[app]
 print(f"start.py: launching {app} ({script.relative_to(ROOT)})", flush=True)
 os.execv(sys.executable, [sys.executable, str(script)])

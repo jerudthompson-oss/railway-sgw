@@ -2,7 +2,34 @@
 
 Player and team prop trends for college football, the NFL and the NBA:
 "Over 49.5 rush yards hit in 9 of the last 10 games, 2 of 2 vs this opponent,
-5 of 6 at home". Built from the feature teardown in [TEARDOWN.md](TEARDOWN.md).
+5 of 6 at home". The goal: the most trustworthy prop-research app on the
+market, with a public track record of its own cards.
+
+## Project map
+
+```
+props_lab/
+├── README.md                  this file: map, run, deploy
+├── Procfile                   Railway entry: python backend/server.py
+├── requirements.txt           Python dependencies
+├── backend/
+│   ├── server.py              HTTP server, JSON API, refresh loop
+│   ├── espn_client.py         ESPN schedules, upcoming games, box-score parsing, disk cache
+│   ├── trend_engine.py        hit-rate math: windows, H2H, venue, defense rank, team trends
+│   └── odds_client.py         optional real lines and prices (The Odds API)
+├── web/
+│   └── index.html             current front end (cards, filters, detail panel, My Picks)
+├── docs/
+│   ├── 01_linemate_teardown.md     how the leading competitor works
+│   ├── 02_market_research.md       competitors, customer complaints, the gap we fill
+│   ├── 03_tools_and_connectors.md  every connector's job, what to add, GitHub stack
+│   └── 04_roadmap.md               phases, tasks, who does each
+└── tests/
+    ├── test_backend.py        parser, math and engine tests
+    └── fixtures/              real ESPN game summaries (NBA, college football)
+```
+
+## What it does today
 
 - **Player trends**: every player in this week's games, every market, scored
   on recent form (best window of the last 3 to 20 games), head to head and
@@ -11,39 +38,34 @@ Player and team prop trends for college football, the NFL and the NBA:
   ESPN's closing lines.
 - **Cheatsheet**: props that hit in 100% of recent games.
 - **Detail panel**: hit-rate tiles, last-20 chart against the line, averages,
-  defense signal, sportsbook price comparison (with an odds key), full game
-  log with All / Last 10 / Head to head / Home-Away filters.
+  defense signal, price comparison (with an odds key), full game log with
+  All / Last 10 / Head to head / Home-Away filters.
 - **My Picks**: a slip kept in the browser, with combined odds when every leg
   is priced.
 
-Data: ESPN's public scoreboard, team schedule and game summary JSON (this
-season and last). Box scores are cached on disk so each game is read once.
-No keys needed.
+Data: ESPN's public scoreboard, schedule and game-summary JSON (this season
+and last), cached on disk so each game is read once.
 
-## Lines
-
-Without a sportsbook feed, each market has a ladder of alt lines (Points 4.5,
-7, 9.5, …) and the app keeps the most demanding rung that still clears the
-hit-rate bar: the highest Over, the lowest Under. Set `ODDS_API_KEY` (from
-the-odds-api.com) to use real book lines and prices instead; cards then show
-the best price, every book, and an "edge" (model hit chance minus the
-price's implied chance). Each refresh costs that service credits, about one
-per market per game: narrow with `ODDS_MARKETS` and `ODDS_DAYS`.
+### Lines
+Without a sportsbook feed, each market has a ladder of alt lines and the app
+keeps the most demanding rung that still clears the hit-rate bar. Set
+`ODDS_API_KEY` (the-odds-api.com) for real lines, prices and an "edge" (model
+hit chance minus the price's implied chance). Each refresh costs that service
+credits: narrow with `ODDS_MARKETS` and `ODDS_DAYS`.
 
 ## Run
 
-    cd props_lab && pip install -r requirements.txt && python app.py
+    cd props_lab && pip install -r requirements.txt && python backend/server.py
     # http://localhost:8080
 
 Tests: `cd props_lab && python -m unittest discover tests`
 
 ## Deploy on Railway
 
-New service from this repo, then **Variables** → `APP=props_lab` (the root
-`start.py` launches it), **Networking** → **Generate Domain**. Optional:
+New service from this repo → **Variables** `APP=props_lab` (the repo's root
+`start.py` launches it) → **Networking** → **Generate Domain**. Optional:
 attach a volume and set `DATA_DIR` to it so the box-score cache survives
-redeploys (otherwise the first load after a deploy re-reads every game,
-a few minutes per league).
+redeploys.
 
 | Variable | Default | |
 |---|---|---|
@@ -57,13 +79,9 @@ a few minutes per league).
 
 ## Known limits
 
-- Football box scores only list players who recorded a stat, so a receiver
-  shut out with zero catches has no row for that game. Overs on low-volume
-  players read a little high.
-- Football positions are inferred from stat lines (ESPN's college box scores
-  carry none), so TEs show as WR.
-- Opponent defensive rank is among the teams in the logged games, mostly this
-  week's teams, not the whole league.
-- No injuries, lineups or weather; no 1st-quarter markets (they need
-  play-by-play).
+- Football box scores only list players who recorded a stat, so a shut-out
+  receiver has no row that game; overs on low-volume players read a little high.
+- Football positions are inferred from stat lines, so TEs show as WR.
+- Opponent defensive rank is among teams in the logged games, not the league.
+- No injuries, lineups, weather or quarter markets yet (see the roadmap).
 - Research only: past hit rates do not predict results.

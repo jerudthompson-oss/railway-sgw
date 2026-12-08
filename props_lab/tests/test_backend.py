@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent / "backend"))
 
-import espn  # noqa: E402
-import trends  # noqa: E402
+import espn_client as espn  # noqa: E402
+import trend_engine as trends  # noqa: E402
 
 
 def fixture(name):
@@ -18,7 +18,7 @@ def fixture(name):
 
 class ParseTests(unittest.TestCase):
     def test_nba_box(self):
-        g = espn.parse_summary("nba", "401910007", fixture("nba_summary"))
+        g = espn.parse_summary("nba", "401910007", fixture("espn_nba_game_summary"))
         self.assertEqual(g["home"]["abbr"], "CLE")
         self.assertEqual(g["away"]["abbr"], "MEM")
         self.assertEqual(g["line"]["spread"], -4.5)
@@ -31,7 +31,7 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(any(p["name"] == "Karim Lopez" for p in g["players"]))
 
     def test_cfb_box(self):
-        g = espn.parse_summary("ncaaf", "401856760", fixture("cfb_summary"))
+        g = espn.parse_summary("ncaaf", "401856760", fixture("espn_ncaaf_game_summary"))
         self.assertEqual((g["home"]["abbr"], g["home"]["score"]), ("UGA", 63))
         haynes = next(p for p in g["players"] if p["name"] == "Justice Haynes")
         self.assertEqual(haynes["stats"]["rush_yds"], 88)
