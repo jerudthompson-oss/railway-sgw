@@ -17,6 +17,7 @@ props_lab/
 │   ├── espn_client.py         ESPN schedules, upcoming games, box-score parsing, disk cache
 │   ├── trend_engine.py        hit-rate math: windows, H2H, venue, defense rank, roles, team trends, Alt Ups board
 │   ├── splits.py              game context (timeslot, rest, spread, role), splits table, Alt Ups math
+│   ├── projections.py         outcome distributions, calibrated chances, backtest, live ledger
 │   └── odds_client.py         optional real lines and prices (The Odds API)
 ├── web/
 │   └── index.html             current front end (cards, filters, detail panel, My Picks)
@@ -67,6 +68,15 @@ keeps the most demanding rung that still clears the hit-rate bar. Set
 `ODDS_API_KEY` (the-odds-api.com) for real lines, prices and an "edge" (model
 hit chance minus the price's implied chance). Each refresh costs that service
 credits: narrow with `ODDS_MARKETS` and `ODDS_DAYS`.
+
+### Projections (NFL, NBA)
+For each player and market tonight: projected mean, 80% range, calibrated chance over and under the line
+and every alt rung, and the fair price. Mean = recency-weighted volume (attempts, targets, minutes) x
+efficiency pulled toward the position rate x what the opponent allows x a game-environment multiplier
+(spread, total, back-to-back) fitted on history; shape is negative binomial with a fitted size per market;
+chances are recalibrated (Platt) on past games. Everything is walk-forward: a projection only sees earlier
+games. **Model report** grades the newest 40% of history against the hit-rate method. A ledger in DATA_DIR
+saves each pre-game projection and grades it after the game. `PROJECT_LEAGUES` (default `nfl,nba`).
 
 ## Run
 

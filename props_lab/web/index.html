@@ -57,6 +57,11 @@ main{max-width:1280px;margin:0 auto;padding:0 14px 90px}
 .sec h3{margin:0 0 10px;font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tile{background:var(--panel);border-radius:10px;padding:10px}
+.pj{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.pj .b{background:var(--panel2);border-radius:8px;padding:6px 8px}.pj .b.on{outline:1px solid var(--good)}
+.pj .k{color:var(--mute);font-size:11px}.pj .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}.pj .s{color:var(--mute);font-size:11px}
+.range{margin:6px 0 2px}.range svg{display:block}
+.rpt{width:100%;font-size:12.5px}.rpt td,.rpt th{padding:5px 6px;text-align:right}.rpt td:first-child,.rpt th:first-child{text-align:left}
 .tile .k{color:var(--mute);font-size:12px}.tile .v{font-size:22px;font-weight:800}.tile .s{color:var(--mute);font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -135,7 +140,10 @@ async function boot() {
 function renderTabs() {
   $("#leagues").innerHTML = S.leagues.map(l =>
     `<button class="tab ${l.key === S.league ? "on" : ""}" onclick="setLeague('${l.key}')">${esc(l.name)}</button>`).join("");
-  const views = [["player", "Player"], ["team", "Team"], ["alt", "Alt Ups"], ["sheet", "Cheatsheet"], ["picks", "My Picks"]];
+  const lg = S.leagues.find(x => x.key === S.league) || {};
+  const views = [["player", "Player"], ["team", "Team"], ["alt", "Alt Ups"], ...(lg.projections ? [["proj", "Projections"], ["model", "Model report"]] : []),
+    ["sheet", "Cheatsheet"], ["picks", "My Picks"]];
+  if (!lg.projections && (S.view === "proj" || S.view === "model")) S.view = "player";
   $("#views").innerHTML = views.map(([k, n]) => `<button class="tab ${k === S.view ? "on" : ""}" onclick="setView('${k}')">${n}${
     k === "picks" && S.picks.length ? `<span class="n">${S.picks.length}</span>` : ""}</button>`).join("");
   const l = S.leagues.find(x => x.key === S.league) || {};
@@ -147,9 +155,10 @@ function setView(k) { S.view = k; S.shown = 60; renderTabs(); load(); }
 
 async function load() {
   renderTabs();
-  $("#filters").style.display = S.view === "picks" ? "none" : "";
+  $("#filters").style.display = S.view === "picks" || S.view === "model" ? "none" : "";
   if (S.view === "picks") return renderPicks();
-  const kind = S.view === "team" ? "team" : S.view === "alt" ? "alt" : "player";
+  if (S.view === "model") return renderModel();
+  const kind = S.view === "team" ? "team" : S.view === "alt" ? "alt" : S.view === "proj" ? "proj" : "player";
   const d = await j(`/api/trends?league=${S.league}&kind=${kind}`);
   S.data = d; S.updated = d.updated;
   const gsel = $("#fGame"), cur = gsel.value;
@@ -165,20 +174,22 @@ async function load() {
   const roleOrder = r => (r.match(/^[A-Z]+/) || [""])[0] + (r.match(/\d+/) || ["0"])[0].padStart(2, "0");
   fill("#fRole", [...new Set(d.trends.map(t => t.role).filter(Boolean))].sort((a, b) => roleOrder(a) < roleOrder(b) ? -1 : 1), "All roles");
   fill("#fSlot", [...new Set(d.trends.map(t => t.slot).filter(Boolean))], "All timeslots");
-  $("#fMin").style.display = $("#fSide").style.display = S.view === "alt" ? "none" : "";
+  $("#fMin").style.display = S.view === "alt" || S.view === "proj" ? "none" : "";
+  $("#fSide").style.display = S.view === "alt" ? "none" : "";
   render();
 }
 
 function filtered() {
   const g = $("#fGame").value, m = $("#fMarket").value, sd = $("#fSide").value, q = $("#fQ").value.trim().toLowerCase();
-  const min = S.view === "alt" ? 0 : parseFloat($("#fMin").value), sort = $("#fSort").value;
+  const min = S.view === "alt" || S.view === "proj" ? 0 : parseFloat($("#fMin").value), sort = $("#fSort").value;
   const role = $("#fRole").value, slot = $("#fSlot").value;
   let t = (S.data.trends || []).filter(c => (!g || c.gid === g) && (!sd || c.side === sd) &&
     (!m || c.label === m || (m === "Spread" && c.market === "ats") || (m === "Game Pts" && c.market === "total")) &&
     (!q || (c.name + " " + c.team.abbr + " " + c.opp.abbr).toLowerCase().includes(q)) &&
     (!role || c.role === role) && (!slot || c.slot === slot) &&
-    (S.view === "alt" || (c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3))));
+    (S.view === "alt" || S.view === "proj" || (c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3))));
   if (S.view === "alt") return t;
+  if (S.view === "proj") return sort === "sample" ? t.sort((a, b) => b.conf - a.conf) : t;
   const key = {score: c => c.score, recent: c => c.recent.k / c.recent.n + c.recent.n / 1000, sample: c => c.recent.n + c.recent.k / c.recent.n,
     edge: c => c.edge ?? -9, defense: c => c.defense ? (c.side === "over" ? -c.defense.rank : c.defense.rank) : -999}[sort];
   return t.sort((a, b) => key(b) - key(a));
@@ -220,6 +231,56 @@ function altCard(c, i) {
     <div class="ctx"><span class="chip g">+50%: ${a.plus50.k}/${a.plus50.n}</span><span class="chip">+25%: ${a.plus25.k}/${a.plus25.n}</span>
       <span class="chip">clears by +${o.avg_margin} avg</span><span class="chip">best ${o.best}</span></div></div>`;
 }
+function rangeBar(c, W = 260) {
+  const lo = Math.min(c.p10, c.line), hi = Math.max(c.p90, c.line, c.p10 + 1), pad = (hi - lo) * .12 || 1;
+  const a = lo - pad, b = hi + pad, x = v => 6 + (W - 12) * (v - a) / (b - a);
+  return `<div class="range"><svg viewBox="0 0 ${W} 34" width="100%" role="img" aria-label="80% range ${c.p10} to ${c.p90}, line ${c.line}">
+    <rect x="${x(c.p10)}" y="10" width="${Math.max(2, x(c.p90) - x(c.p10))}" height="8" rx="4" fill="#5b8cff" opacity=".35"/>
+    <circle cx="${x(c.mean)}" cy="14" r="4.5" fill="#5b8cff"/>
+    <line x1="${x(c.line)}" x2="${x(c.line)}" y1="4" y2="24" stroke="#e6e9ee" stroke-dasharray="3 2"/>
+    <text x="${x(c.p10)}" y="32" text-anchor="middle">${c.p10}</text><text x="${x(c.p90)}" y="32" text-anchor="middle">${c.p90}</text></svg></div>`;
+}
+function projCard(c, i) {
+  const po = Math.round(c.p_over * 100), pu = Math.round(c.p_under * 100), b = c.best;
+  const yes = c.market === "dd" ? "Yes" : c.market === "anytime_td" && c.line === 0.5 ? "Scores" : "Over";
+  const no = c.market === "dd" ? "No" : c.market === "anytime_td" && c.line === 0.5 ? "No TD" : "Under";
+  return `<div class="card" onclick="openDetail(${i})">
+    <div class="top"><span>${vs(c)} · ${day(c.date)}</span><span>${c.role ? esc(c.role) + " · " : ""}${esc(c.slot || "")}</span></div>
+    <div class="who">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : ""}<span class="nm">${esc(c.short)}</span>
+      <span class="pos">${esc(c.pos || "")} ${esc(c.team.abbr)}</span></div>
+    <div class="prop"><span class="p">${esc(c.label)} · ${c.book_line ? "book" : "median"} line ${c.line}</span><span class="px">proj <b style="color:var(--text)">${c.mean}</b></span></div>
+    ${rangeBar(c)}
+    <div class="pj"><div class="b ${c.side === "over" ? "on" : ""}"><div class="k">${yes} ${c.market === "dd" ? "" : c.line}</div><div class="v" style="color:${col(po + 15)}">${po}%</div><div class="s">fair ${odds(c.fair_over) || "–"}</div></div>
+      <div class="b ${c.side === "under" ? "on" : ""}"><div class="k">${no} ${c.market === "dd" ? "" : c.line}</div><div class="v" style="color:${col(pu + 15)}">${pu}%</div><div class="s">fair ${odds(c.fair_under) || "–"}</div></div></div>
+    <div class="ctx"><span class="chip">80% range ${c.p10}–${c.p90}</span>${c.last10 != null ? `<span class="chip">L10 avg ${c.last10}</span>` : ""}${
+      b ? `<span class="chip ${b.edge > 0 ? "g" : "b"}">${b.side} ${b.line} ${odds(b.price)} ${esc(b.book)} · ${b.edge > 0 ? "+" : ""}${Math.round(b.edge * 100)}% edge</span>` : ""}</div></div>`;
+}
+async function renderModel() {
+  $("#main").innerHTML = `<div class="empty">Loading model report…</div>`;
+  const d = await j(`/api/model?league=${S.league}`), bt = d.backtest, lg = d.ledger;
+  if (!bt || !bt.n) { $("#main").innerHTML = `<div class="empty">${d.loading ? "The model is fitting on this league's history…" : "Not enough history yet to grade the model."}</div>`; return; }
+  const o = bt.overall, f = x => x == null ? "–" : x, pc = x => x == null ? "–" : Math.round(x * 1000) / 10 + "%";
+  const W = 300, H = 300, P = 30, sx = v => P + (W - P - 8) * v, sy = v => H - P - (H - P - 8) * v;
+  const cal = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:360px" role="img" aria-label="Calibration: predicted vs actual hit rate">
+    <line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}" stroke="#2a313c"/>
+    ${[0, .25, .5, .75, 1].map(v => `<text x="${sx(v)}" y="${H - 12}" text-anchor="middle">${v * 100}%</text><text x="${P - 4}" y="${sy(v) + 3}" text-anchor="end">${v * 100}%</text>`).join("")}
+    ${o.calibration.map(b => `<circle cx="${sx(b.pred)}" cy="${sy(b.hit)}" r="${3 + Math.min(9, Math.sqrt(b.n) / 12)}" fill="#5b8cff" opacity=".8"><title>predicted ${pc(b.pred)} · actual ${pc(b.hit)} · ${b.n} props</title></circle>`).join("")}
+    <text x="${W / 2}" y="${H}" text-anchor="middle">predicted chance</text></svg>`;
+  const live = lg && lg.graded ? `<p>Live record: <b>${lg.graded}</b> graded projections · Brier ${lg.brier} · confident calls right ${pc(lg.conf_hit)} (${lg.conf_n})${lg.value_bets ? ` · ${lg.value_bets} value plays at real prices: <b>${lg.units > 0 ? "+" : ""}${lg.units}u</b>` : ""} · ${lg.pending} pending.</p>` :
+    `<p>Live record starts with tonight: every projection is saved before kickoff and graded when the box score posts${lg ? ` (${lg.pending} pending)` : ""}.</p>`;
+  $("#main").innerHTML = `<div class="sec" style="border:0;padding:0">
+    <h3>How the model did on games it had not seen</h3>
+    <p style="color:var(--mute)">Fitted on games before ${esc(bt.train_until)}, graded on ${o.n.toLocaleString()} props after. Each prop is graded at a stand-in line (the player's recent median) because past book lines are not stored, and compared with the hit-rate method the trend cards use.</p>
+    <div class="tiles"><div class="tile"><div class="k">Better than hit rates</div><div class="v" style="color:${o.skill > 0 ? "var(--good)" : "var(--bad)"}">${o.skill > 0 ? "+" : ""}${pc(o.skill)}</div><div class="s">Brier ${o.brier} vs ${o.brier_trend}</div></div>
+      <div class="tile"><div class="k">Confident calls right</div><div class="v">${pc(o.conf_hit)}</div><div class="s">${o.conf_n.toLocaleString()} at 60%+ · hit rates ${pc(o.conf_trend_hit)}</div></div>
+      <div class="tile"><div class="k">Average miss</div><div class="v">${o.mae}</div><div class="s">vs ${o.mae_last10} for last-10 average</div></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin-top:14px">${cal}
+      <div style="flex:1 1 300px" class="scroll"><table class="rpt"><tr><th>Market</th><th>Props</th><th>vs hit rates</th><th>Confident right</th><th>Avg miss</th></tr>
+      ${bt.markets.sort((a, b) => b.n - a.n).map(m => `<tr><td>${esc(m.label)}</td><td>${m.n.toLocaleString()}</td><td style="color:${m.skill > 0 ? "var(--good)" : "var(--bad)"}">${m.skill > 0 ? "+" : ""}${pc(m.skill)}</td><td>${pc(m.conf_hit)}</td><td>${m.mae} <span style="color:var(--mute)">/ ${m.mae_last10}</span></td></tr>`).join("")}
+      </table></div></div>
+    <p style="color:var(--mute)">On the chart, dots on the diagonal mean the stated chances came true that often. "vs hit rates" is the Brier skill score: how much smaller the model's squared error is than the hit-rate method's.</p>
+    ${live}<p style="color:var(--mute)">For research only. A calibrated chance is not a guaranteed win; only bet what you can afford to lose.</p></div>`;
+}
 const ord = n => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
 
 function render() {
@@ -227,10 +288,11 @@ function render() {
   if (d.loading && !d.trends.length) { $("#main").innerHTML = `<div class="empty">Building game logs for ${esc(S.league)}… the first load reads every box score and can take a few minutes.</div>`; return; }
   const t = filtered(); S.list = t;
   if (!t.length) { $("#main").innerHTML = `<div class="empty">${d.error ? "Error: " + esc(d.error) : d.games.length ? "No trends match these filters." : "No upcoming games in the window."}</div>`; return; }
-  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : card).join("")}</div>` +
+  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : S.view === "proj" ? projCard : card).join("")}</div>` +
     (t.length > S.shown ? `<button class="more" onclick="S.shown+=60;render()">Show more (${t.length - S.shown})</button>` : "") +
+    (S.view === "proj" ? `<div class="foot">Projections: each player's full range tonight from volume, efficiency, opponent and game environment (spread, total, rest), calibrated on past games. The % is the model's chance; fair is the price that breaks even at that chance. Edges appear when sportsbook prices are connected. See Model report for how it grades out.</div>` : "") +
     (S.view === "alt" ? `<div class="foot">Alt Ups: how often each player clears his main line by 25% and 50% over the last 20 games, and the hit rate and fair price for each rung above it. Compare the fair price with your book's alt line price.</div>` : "") +
-    `<div class="foot">${t.length} trends · lines ${S.oddsOn ? "from sportsbooks where available, otherwise" : "are"} alt-line rungs from each player's own range · history from ESPN box scores. For research only; past hit rates do not predict results.</div>`;
+    (S.view === "proj" ? "" : `<div class="foot">${t.length} trends · lines ${S.oddsOn ? "from sportsbooks where available, otherwise" : "are"} alt-line rungs from each player's own range · history from ESPN box scores. For research only; past hit rates do not predict results.</div>`);
 }
 ["#fGame", "#fMarket", "#fSide", "#fMin", "#fSort", "#fRole", "#fSlot"].forEach(s => $(s).addEventListener("change", () => { S.shown = 60; render(); }));
 $("#fQ").addEventListener("input", () => { S.shown = 60; render(); });
@@ -245,7 +307,7 @@ async function openDetail(i) {
   $("#dr").classList.add("open");
   if (c.kind === "team") { S.det = await j(`/api/team?league=${S.league}&tid=${c.tid}`); return drawTeam(); }
   S.det = await j(`/api/player?league=${S.league}&pid=${c.pid}&market=${c.market}&line=${c.line}&side=${c.side}&gid=${c.gid}`);
-  if (c.kind === "alt") { c.recent = c.recent || hr(S.det.rows.slice(0, 20)); c.h2h = c.h2h || hr(S.det.rows.filter(r => r.opp_id === c.opp.id).slice(0, 10));
+  if (c.kind === "alt" || c.kind === "proj") { c.recent = c.recent || hr(S.det.rows.slice(0, 20)); c.h2h = c.h2h || hr(S.det.rows.filter(r => r.opp_id === c.opp.id).slice(0, 10));
     c.venue = c.venue || hr(S.det.rows.filter(r => r.home === c.home).slice(0, 20)); }
   drawPlayer();
 }
@@ -264,6 +326,14 @@ function altSec(d) {
       <div class="o">${r.k}/${r.n} · fair ${odds(r.fair) || "–"}</div></div>`).join("")}</div>
     <div>When he clears ${a.line}: by <b>+${a.over.avg_margin}</b> on average (median +${a.over.median_margin}), best game <b>${a.over.best}</b>.</div>
     <div style="color:var(--mute);margin-top:4px">Clears by 25%+ in ${a.plus25.k} of ${a.plus25.n} · by 50%+ in ${a.plus50.k} of ${a.plus50.n}. Fair = price that would break even at that hit rate.</div></div>`;
+}
+function projSec(d) {
+  const p = d.projection; if (!p) return "";
+  return `<div class="sec"><h3>Projection · ${esc(p.label)}</h3>
+    <div>Projected <b>${p.mean}</b> · median ${p.median} · 80% of outcomes between <b>${p.p10}</b> and <b>${p.p90}</b>.</div>${rangeBar(p, 600)}
+    <div class="ladder">${p.rungs.map(r => `<div class="rung"><div class="l">${r.line}+</div><div class="p" style="color:${col(Math.round(r.p * 100) + 15)}">${Math.round(r.p * 100)}%</div>
+      <div class="o">fair ${odds(r.fair) || "–"}</div></div>`).join("")}</div>
+    <div style="color:var(--mute);margin-top:4px">Model chance at each line from volume, efficiency, ${esc(p.opp.abbr)}'s defense, spread, total and rest. Beat the fair price to have an edge.</div></div>`;
 }
 function tiles(c) {
   const t = (k, a, b, s) => `<div class="tile"><div class="k">${k}</div><div class="v" style="color:${col(pct(a, b))}">${b ? pct(a, b) + "%" : "–"}</div><div class="s">${s}</div></div>`;
@@ -299,6 +369,7 @@ function drawPlayer() {
   const seg = [["all", "All"], ["l10", "Last 10"], ["h2h", "Head to head"], ["venue", c.home ? "Home" : "Away"]];
   const books = (c.prices || []).slice().sort((a, b) => b.price - a.price);
   $("#drawer").innerHTML = `<div class="dh"><h2>${esc(c.name)}: ${esc(sideTxt(c))} ${vs(c)}</h2><button class="x" onclick="closeDrawer()">×</button></div>
+  ${projSec(d)}
   <div class="sec"><h3>Hit rates</h3>${tiles(c)}</div>
   <div class="sec"><h3>Last ${Math.min(20, d.rows.length)} games vs ${c.line}</h3>${chart(d.rows, c.line)}</div>
   ${altSec(d)}${splitsSec(d)}

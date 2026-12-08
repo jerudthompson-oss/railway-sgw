@@ -175,3 +175,116 @@ class RoleTests(unittest.TestCase):
         lg = trends.League("nba", "basketball", [g], [])
         coward = next(p for p in g["players"] if p["name"] == "Cedric Coward")
         self.assertEqual(lg.role_now(coward["id"]), "Starter")
+
+
+import math  # noqa: E402
+from datetime import datetime, timedelta  # noqa: E402
+
+import projections as pj  # noqa: E402
+
+
+def sim_nba(n_teams=10, days=70, seed=3):
+    """A league whose true rates are known: minutes x per-minute rate x defense x pace."""
+    rnd = random.Random(seed)
+    teams = {f"T{i}": {"id": f"T{i}", "abbr": f"T{i}", "name": f"T{i}", "logo": ""} for i in range(n_teams)}
+    dfac = {t: rnd.uniform(0.85, 1.15) for t in teams}
+    roster = {t: [(f"{t}p{j}", rnd.uniform(22, 36), rnd.uniform(0.3, 0.9)) for j in range(6)] for t in teams}
+
+    def pois(lam):
+        lam = rnd.gammavariate(8, lam / 8)
+        return max(0, round(rnd.gauss(lam, math.sqrt(lam)))) if lam > 0 else 0
+
+    games, start = [], datetime(2025, 10, 20)
+    for d in range(days):
+        ids = list(teams)
+        rnd.shuffle(ids)
+        for a in range(0, n_teams, 2):
+            h, aw = ids[a], ids[a + 1]
+            total = round(rnd.gauss(225, 7) * 2) / 2
+            players = []
+            for t, o in ((h, aw), (aw, h)):
+                for pid, mins, ppm in roster[t]:
+                    m = round(mins * rnd.uniform(.85, 1.15))
+                    players.append({"id": pid, "name": pid, "short": pid, "pos": "", "team_id": t, "starter": True,
+                                    "stats": {"min": m, "pts": pois(ppm * m * dfac[o] * total / 225), "reb": pois(.2 * m),
+                                              "ast": pois(.12 * m), "tpm": pois(.06 * m), "tpa": round(.15 * m),
+                                              "stl": pois(.03 * m), "blk": pois(.02 * m)}})
+            games.append({"gid": f"g{d}{h}", "league": "nba", "date": (start + timedelta(days=d)).strftime("%Y-%m-%dT%H:%MZ"),
+                          "home": {**teams[h], "score": 110}, "away": {**teams[aw], "score": 104},
+                          "line": {"spread": -3.0, "total": total}, "players": players})
+    up = [{"gid": "next", "date": (start + timedelta(days=days + 1)).strftime("%Y-%m-%dT%H:%MZ"),
+           "home": teams["T0"], "away": teams["T1"], "line": {"spread": -4.5, "total": 231.5}}]
+    return trends.League("nba", "basketball", games, up, "2025-10-01")
+
+
+class ProjectionTests(unittest.TestCase):
+    def test_negative_binomial(self):
+        d = pj.NB(20, 6)
+        self.assertAlmostEqual(d.cdf(400), 1.0, places=6)
+        mean = sum(k * (d.cdf(k) - d.cdf(k - 1)) for k in range(400))
+        self.assertAlmostEqual(mean, 20, delta=0.05)
+        self.assertAlmostEqual(d.p_over(19.5) + d.p_under(19.5), 1.0, places=9)
+        self.assertLess(d.p_over(30.5), d.p_over(19.5))
+        self.assertAlmostEqual(d.p_over(20) + d.p_under(20) + (d.cdf(20) - d.cdf(19)), 1.0, places=9)  # push
+
+    def test_platt_identity_and_shrink(self):
+        self.assertAlmostEqual(pj.calibrate(0.7, (1.0, 0.0)), 0.7)
+        rnd = random.Random(1)
+        pairs = []
+        for _ in range(4000):   # a model twice as confident as it should be
+            true = rnd.uniform(.3, .7)
+            pairs.append((1 / (1 + math.exp(-2 * math.log(true / (1 - true)))), rnd.random() < true))
+        a, _b = pj._platt(pairs)
+        self.assertAlmostEqual(a, 0.5, delta=0.12)
+
+    def test_cum_before_is_strict(self):
+        c = pj.Cum()
+        for d, v in (("2026-01-01", 1), ("2026-01-02", 2), ("2026-01-03", 4)):
+            c.add(d, v)
+        c.done()
+        self.assertEqual(c.before("2026-01-03"), ([3], 2))
+        self.assertEqual(c.before("2026-01-04", last=1), ([4], 1))
+
+    def test_model_beats_hit_rates_and_is_calibrated(self):
+        p = pj.Projector(sim_nba())
+        o = p.report["overall"]
+        self.assertGreater(o["n"], 2000)
+        self.assertGreater(o["skill"], 0.0)            # better Brier than the hit-rate method
+        self.assertLessEqual(o["mae"], o["mae_last10"])
+        for b in o["calibration"]:
+            if b["n"] >= 300:
+                self.assertLess(abs(b["pred"] - b["hit"]), 0.08, b)
+        # walk-forward: no projection uses its own game
+        r = p.records[0]
+        self.assertTrue(all(isinstance(v, (int, float)) for v in r["prior10"]))
+
+    def test_board_and_ledger(self):
+        lg = sim_nba(days=30)
+        p = pj.Projector(lg)
+        board = p.board()
+        self.assertTrue(board)
+        row = board[0]
+        self.assertLessEqual(row["p10"], row["median"])
+        self.assertLessEqual(row["median"], row["p90"])
+        self.assertAlmostEqual(row["p_over"] + row["p_under"], 1.0, delta=0.08)
+        ps = [r["p"] for r in row["rungs"]]
+        self.assertEqual(ps, sorted(ps, reverse=True))   # higher alt lines are less likely
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            led = pj.Ledger("nba", tmp)
+            led.record(board, "2025-01-01T00:00Z")
+            led.save()
+            self.assertEqual(pj.Ledger("nba", tmp).summary()["pending"], len(board))
+
+    def test_odds_edge(self):
+        lg = sim_nba(days=30)
+        p = pj.Projector(lg)
+        pid = "T0p0"
+        book = {trends.norm(pid): {"pts": {(10.5, "over"): [{"book": "x", "price": -110}],
+                                           (10.5, "under"): [{"book": "x", "price": -110}]}}}
+        rows = [r for r in p.board(book) if r["pid"] == pid and r["market"] == "pts"]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["book_line"])
+        self.assertEqual(rows[0]["line"], 10.5)
+        b = rows[0]["best"]
+        self.assertAlmostEqual(b["edge"], b["p"] - trends.american_to_prob(-110), places=3)

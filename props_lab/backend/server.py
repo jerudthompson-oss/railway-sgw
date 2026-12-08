@@ -21,6 +21,7 @@ Environment variables (all optional):
   ROLE_GAMES      games used to set a player's role tonight (default 3)
   TIMESLOTS_FOOTBALL / TIMESLOTS_BASKETBALL   kickoff windows in ET, e.g.
                   "Noon=11:00,Afternoon=15:00,Prime=19:00,After dark=22:00"
+  PROJECT_LEAGUES leagues with the projections model (default nfl,nba)
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ from urllib.parse import parse_qs, urlparse
 
 import espn_client as espn
 import odds_client as odds
+import projections as pj
 import trend_engine as trends
 
 HERE = Path(__file__).parent
@@ -49,8 +51,10 @@ for part in os.environ.get("DAYS_AHEAD", "").split(","):
         DAYS[k.strip()] = int(v)
 
 lock = threading.Lock()
-state: dict[str, dict] = {lg: {"model": None, "player": [], "team": [], "alt": [], "updated": 0, "error": None,
-                               "loading": True, "games": 0} for lg in LEAGUES}
+state: dict[str, dict] = {lg: {"model": None, "player": [], "team": [], "alt": [], "proj": [], "updated": 0,
+                               "error": None, "loading": True, "games": 0, "projector": None, "report": None,
+                               "ledger": None} for lg in LEAGUES}
+DATA_DIR = os.environ.get("DATA_DIR", "/tmp/props_lab")
 
 
 def team_games(league: str, team_id: str) -> tuple[list[str], str]:
@@ -83,11 +87,36 @@ def refresh(league: str) -> None:
     model = trends.League(league, sport, games, upcoming, season_start, positions)
     book = odds.lines(league, sport)
     player, team, alt = model.player_trends(book), model.team_trends(), model.alt_board(book)
+    proj, projector, ledger = [], None, None
+    if league in pj.PROJECT_LEAGUES:
+        projector, proj, ledger = project(league, model, book)
     with lock:
-        state[league].update(model=model, player=player, team=team, alt=alt, updated=time.time(),
-                             error=None, loading=False, games=len(games), upcoming=upcoming)
+        state[league].update(model=model, player=player, team=team, alt=alt, proj=proj, updated=time.time(),
+                             error=None, loading=False, games=len(games), upcoming=upcoming,
+                             projector=projector, report=projector.report if projector else None,
+                             ledger=ledger.summary() if ledger else None)
     print(f"{league}: {len(upcoming)} upcoming, {len(games)} games, {len(player)} player + "
-          f"{len(team)} team trends, {len(alt)} alt ups in {time.time() - t0:.0f}s", flush=True)
+          f"{len(team)} team trends, {len(alt)} alt ups, {len(proj)} projections in {time.time() - t0:.0f}s",
+          flush=True)
+
+
+def project(league: str, model, book):
+    """Projections board, reusing the fitted model while the set of finished games is unchanged."""
+    with lock:
+        old = state[league].get("projector")
+    gids = frozenset(g["gid"] for g in model.games)
+    if old is not None and getattr(old, "gids", None) == gids:
+        old.lg = model                          # same history: only tonight's slate changed
+        projector = old
+    else:
+        projector = pj.Projector(model)
+        projector.gids = gids
+    board = projector.board(book)
+    ledger = pj.Ledger(league, DATA_DIR)
+    ledger.grade(model)
+    ledger.record(board, time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()))
+    ledger.save()
+    return projector, board, ledger
 
 
 def _season_start(league: str, games: list[dict]) -> str:
@@ -128,7 +157,8 @@ def api(path: str, q: dict) -> tuple[int, dict]:
             return 200, {"leagues": [{"key": lg, "name": espn.LEAGUES[lg]["name"],
                                       "updated": state[lg]["updated"], "loading": state[lg]["loading"],
                                       "error": state[lg]["error"], "games": state[lg]["games"],
-                                      "player": len(state[lg]["player"]), "team": len(state[lg]["team"])}
+                                      "player": len(state[lg]["player"]), "team": len(state[lg]["team"]),
+                                      "projections": lg in pj.PROJECT_LEAGUES}
                                      for lg in LEAGUES],
                          "odds": odds.status, "min_rate": trends.MIN_RATE}
     lg = one.get("league", "")
@@ -139,20 +169,26 @@ def api(path: str, q: dict) -> tuple[int, dict]:
         model = st["model"]
     if path == "/api/trends":
         kind = one.get("kind", "player")
-        if kind not in ("player", "team", "alt"):
-            return 400, {"error": "kind must be player, team or alt"}
+        if kind not in ("player", "team", "alt", "proj"):
+            return 400, {"error": "kind must be player, team, alt or proj"}
         return 200, {"league": lg, "kind": kind, "updated": st["updated"], "loading": st["loading"],
                      "error": st["error"], "trends": st.get(kind, [])[:int(one.get("limit", 3000))],
                      "games": [{k: g[k] for k in ("gid", "date", "home", "away", "line")}
                                for g in st.get("upcoming", [])]}
+    if path == "/api/model":
+        return 200, {"league": lg, "enabled": lg in pj.PROJECT_LEAGUES, "loading": st["loading"],
+                     "backtest": st.get("report"), "ledger": st.get("ledger"),
+                     "calibration": getattr(st.get("projector"), "cal", None)}
     if model is None:
         return 503, {"error": "still loading"}
     if path == "/api/player":
         try:
-            return 200, model.player_detail(one["pid"], one["market"], float(one["line"]), one["side"],
-                                            one.get("gid"))
+            d = model.player_detail(one["pid"], one["market"], float(one["line"]), one["side"], one.get("gid"))
         except (KeyError, ValueError) as exc:
             return 400, {"error": f"bad request: {exc}"}
+        if st.get("projector"):
+            d["projection"] = pj.detail(st["projector"], one["pid"], one["market"], one.get("gid"))
+        return 200, d
     if path == "/api/team":
         rows = []
         for x in model.team_games.get(one.get("tid", ""), [])[:40]:

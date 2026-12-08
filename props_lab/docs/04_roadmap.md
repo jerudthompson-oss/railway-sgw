@@ -13,6 +13,21 @@ connector or tool that does the work (see 03_tools_and_connectors.md).
 
 ## Done since the plan
 - Splits layer, roles (your cfb_research depth definition), timeslots, rest, Alt Ups tab and detail.
+- Projections model, NFL and NBA (backend/projections.py): an outcome distribution per player and market,
+  calibrated chance at every line and alt rung, fair price, edge against real book prices, a Model report
+  (walk-forward backtest vs hit rates, calibration chart) and a live ledger that saves every pre-game
+  projection and grades it after the box score posts.
+
+## State of the art: beyond Outlier
+Order of work; pro leagues first, then college.
+1. Projections + graded track record — **done for NFL/NBA**. Next: college football and college
+   basketball (same engine; needs college position rates and more prior weight for small samples).
+2. Value on alt lines — works once ODDS_API_KEY is set; needs the paid plan's alternate markets.
+3. Usage redistribution when a starter is out (injury feed, then share the vacated carries/targets/minutes).
+4. Live alerts (cfb_live + Q1 carryover research).
+5. Same-game parlay pricing by simulating whole games with correlated players.
+6. Plain-English research assistant with backtests.
+7. Bet tracker with closing-line value.
 
 ## Phase 1 — Look and feel (1–2 sessions)
 | Task | Who |
