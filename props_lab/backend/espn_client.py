@@ -194,9 +194,22 @@ def upcoming(league: str, days: int) -> list[dict]:
     params = {"dates": f"{today:%Y%m%d}-{end:%Y%m%d}", "limit": 500}
     if league == "ncaaf":
         params["groups"] = 80  # FBS
-    data = get(league, "/scoreboard", **params)
+    try:
+        events = get(league, "/scoreboard", **params).get("events", [])
+    except requests.HTTPError as e:
+        # ESPN started rejecting date ranges for some leagues (400 "Failed to
+        # get events endpoint", seen for NFL Dec 2026); ask one day at a time.
+        if e.response is None or e.response.status_code != 400:
+            raise
+        events, seen = [], set()
+        for i in range(days + 1):
+            day = {**params, "dates": f"{today + timedelta(days=i):%Y%m%d}"}
+            for ev in get(league, "/scoreboard", **day).get("events", []):
+                if ev["id"] not in seen:
+                    seen.add(ev["id"])
+                    events.append(ev)
     games = []
-    for ev in data.get("events", []):
+    for ev in events:
         comp = ev["competitions"][0]
         if ev["status"]["type"]["state"] != "pre":
             continue

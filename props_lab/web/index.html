@@ -87,6 +87,7 @@ svg text{fill:var(--mute);font-size:10px}
 .sp .bk span:not(:first-child){text-align:right}
 .tag{font-size:10px;background:var(--acc);color:#fff;border-radius:4px;padding:0 4px;margin-left:6px}
 @media (max-width:600px){.status{display:none}.tiles .v{font-size:18px}.grid{grid-template-columns:1fr}}
+.strip i{flex:1;height:6px;border-radius:2px;max-width:22px}
 </style>
 </head>
 <body>
@@ -113,7 +114,7 @@ svg text{fill:var(--mute);font-size:10px}
 
 <script>
 const $ = s => document.querySelector(s);
-const S = {league: null, view: "player", data: {}, leagues: [], shown: 60,
+const S = {league: null, view: "check", data: {}, leagues: [], shown: 60,
   picks: JSON.parse(localStorage.getItem("pl_picks") || "[]")};
 const pct = (k, n) => n ? Math.round(100 * k / n) : null;
 const col = p => p == null ? "var(--mute)" : p >= 80 ? "var(--good)" : p >= 60 ? "var(--mid)" : "var(--bad)";
@@ -130,7 +131,7 @@ async function j(u) { const r = await fetch(u); return r.json(); }
 
 async function boot() {
   const d = await j("/api/leagues");
-  S.leagues = d.leagues; S.oddsOn = d.odds.enabled;
+  S.leagues = d.leagues; S.oddsOn = d.odds.enabled || d.lines;
   if (!S.league) S.league = (d.leagues.find(l => l.player) || d.leagues[0] || {}).key;
   renderTabs(); await load();
   setInterval(async () => { const d = await j("/api/leagues"); S.leagues = d.leagues; renderTabs();
@@ -141,9 +142,9 @@ function renderTabs() {
   $("#leagues").innerHTML = S.leagues.map(l =>
     `<button class="tab ${l.key === S.league ? "on" : ""}" onclick="setLeague('${l.key}')">${esc(l.name)}</button>`).join("");
   const lg = S.leagues.find(x => x.key === S.league) || {};
-  const views = [["player", "Player"], ["team", "Team"], ["alt", "Alt Ups"], ...(lg.projections ? [["proj", "Projections"], ["model", "Model report"]] : []),
+  const views = [...(lg.projections ? [["check", "Pick Check"]] : []), ["player", "Player"], ["team", "Team"], ["alt", "Alt Ups"], ...(lg.projections ? [["proj", "Projections"], ["model", "Model report"]] : []),
     ["sheet", "Cheatsheet"], ["picks", "My Picks"]];
-  if (!lg.projections && (S.view === "proj" || S.view === "model")) S.view = "player";
+  if (!lg.projections && (S.view === "proj" || S.view === "model" || S.view === "check")) S.view = "player";
   $("#views").innerHTML = views.map(([k, n]) => `<button class="tab ${k === S.view ? "on" : ""}" onclick="setView('${k}')">${n}${
     k === "picks" && S.picks.length ? `<span class="n">${S.picks.length}</span>` : ""}</button>`).join("");
   const l = S.leagues.find(x => x.key === S.league) || {};
@@ -158,7 +159,7 @@ async function load() {
   $("#filters").style.display = S.view === "picks" || S.view === "model" ? "none" : "";
   if (S.view === "picks") return renderPicks();
   if (S.view === "model") return renderModel();
-  const kind = S.view === "team" ? "team" : S.view === "alt" ? "alt" : S.view === "proj" ? "proj" : "player";
+  const kind = S.view === "team" ? "team" : S.view === "alt" ? "alt" : S.view === "proj" ? "proj" : S.view === "check" ? "check" : "player";
   const d = await j(`/api/trends?league=${S.league}&kind=${kind}`);
   S.data = d; S.updated = d.updated;
   const gsel = $("#fGame"), cur = gsel.value;
@@ -174,21 +175,23 @@ async function load() {
   const roleOrder = r => (r.match(/^[A-Z]+/) || [""])[0] + (r.match(/\d+/) || ["0"])[0].padStart(2, "0");
   fill("#fRole", [...new Set(d.trends.map(t => t.role).filter(Boolean))].sort((a, b) => roleOrder(a) < roleOrder(b) ? -1 : 1), "All roles");
   fill("#fSlot", [...new Set(d.trends.map(t => t.slot).filter(Boolean))], "All timeslots");
-  $("#fMin").style.display = S.view === "alt" || S.view === "proj" ? "none" : "";
+  $("#fMin").style.display = S.view === "alt" || S.view === "proj" || S.view === "check" ? "none" : "";
+  $("#fSort").style.display = S.view === "check" ? "none" : "";
   $("#fSide").style.display = S.view === "alt" ? "none" : "";
   render();
 }
 
 function filtered() {
   const g = $("#fGame").value, m = $("#fMarket").value, sd = $("#fSide").value, q = $("#fQ").value.trim().toLowerCase();
-  const min = S.view === "alt" || S.view === "proj" ? 0 : parseFloat($("#fMin").value), sort = $("#fSort").value;
+  const free = S.view === "alt" || S.view === "proj" || S.view === "check";
+  const min = free ? 0 : parseFloat($("#fMin").value), sort = $("#fSort").value;
   const role = $("#fRole").value, slot = $("#fSlot").value;
   let t = (S.data.trends || []).filter(c => (!g || c.gid === g) && (!sd || c.side === sd) &&
     (!m || c.label === m || (m === "Spread" && c.market === "ats") || (m === "Game Pts" && c.market === "total")) &&
     (!q || (c.name + " " + c.team.abbr + " " + c.opp.abbr).toLowerCase().includes(q)) &&
     (!role || c.role === role) && (!slot || c.slot === slot) &&
-    (S.view === "alt" || S.view === "proj" || (c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3))));
-  if (S.view === "alt") return t;
+    (free || (c.recent.k / c.recent.n >= min - 1e-9 && (S.view !== "sheet" || c.recent.n >= 3))));
+  if (S.view === "alt" || S.view === "check") return t;
   if (S.view === "proj") return sort === "sample" ? t.sort((a, b) => b.conf - a.conf) : t;
   const key = {score: c => c.score, recent: c => c.recent.k / c.recent.n + c.recent.n / 1000, sample: c => c.recent.n + c.recent.k / c.recent.n,
     edge: c => c.edge ?? -9, defense: c => c.defense ? (c.side === "over" ? -c.defense.rank : c.defense.rank) : -999}[sort];
@@ -208,7 +211,7 @@ function card(c, i) {
     <div class="top"><span>${vs(c)} · ${day(c.date)}</span><span>${inPick ? "★" : ""}</span></div>
     <div class="who">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : ""}<span class="nm">${esc(c.kind === "team" ? c.team.name : c.short)}</span>
       <span class="pos">${esc(c.pos || "")} ${esc(c.team.abbr)}</span></div>
-    <div class="prop"><span class="p">${esc(sideTxt(c))}</span><span class="px">${odds(c.price)}${c.book ? " " + esc(c.book) : ""}</span></div>
+    <div class="prop"><span class="p">${esc(sideTxt(c))}</span><span class="px">${odds(c.price)}${c.est ? "*" : ""}${c.book ? " " + esc(c.book) : ""}</span></div>
     ${hrRow(`Hit in ${r.k} of last ${r.n} games`, r.k, r.n)}
     ${h.n ? hrRow(`Hit in ${h.k} of last ${h.n} vs ${esc(c.opp.abbr)}`, h.k, h.n) : hrRow(`No games vs ${esc(c.opp.abbr)} logged`, 0, 0)}
     ${hrRow(`Hit in ${v.k} of last ${v.n} ${c.home ? "home" : "away"} games`, v.k, v.n)}
@@ -240,6 +243,23 @@ function rangeBar(c, W = 260) {
     <line x1="${x(c.line)}" x2="${x(c.line)}" y1="4" y2="24" stroke="#e6e9ee" stroke-dasharray="3 2"/>
     <text x="${x(c.p10)}" y="32" text-anchor="middle">${c.p10}</text><text x="${x(c.p90)}" y="32" text-anchor="middle">${c.p90}</text></svg></div>`;
 }
+function checkCard(c, i) {
+  const gc = {Play: "g", Lean: "", Pass: "", Fade: "b"}[c.grade], sd = c.side ? (c.side === "over" ? "Over" : "Under") : "No side";
+  const why = c.side === "over" ? c.over : c.side === "under" ? c.under : [], against = c.side === "over" ? c.under : c.side === "under" ? c.over : [...c.over, ...c.under];
+  const strip = (c.last10 || []).map(v => `<i title="${v}" style="background:${v > c.line ? "var(--good)" : "var(--bad)"}"></i>`).join("");
+  const mp = c.model ? Math.round((c.side === "under" ? 1 - c.model.p_over : c.model.p_over) * 100) : null;
+  return `<div class="card" onclick="openDetail(${i})">
+    <div class="top"><span>${vs(c)} · ${day(c.date)}</span><span class="chip ${gc}">${c.grade}${c.net ? ` · ${c.net > 0 ? "+" : ""}${c.net}` : ""}</span></div>
+    <div class="who">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : ""}<span class="nm">${esc(c.short)}</span>
+      <span class="pos">${esc(c.pos || "")} ${esc(c.team.abbr)}</span></div>
+    <div class="prop"><span class="p">${sd} ${c.line} ${esc(c.label)}</span><span class="px">DK${c.open != null && c.open !== c.line ? ` · opened ${c.open}` : ""}</span></div>
+    <div class="ctx"><span class="chip">L10 ${c.l10[0]}/${c.l10[1]} over</span><span class="chip">L5 ${c.l5[0]}/${c.l5[1]}</span><span class="chip">median ${c.median}</span>${
+      c.venue[1] ? `<span class="chip">${c.home ? "home" : "away"} ${c.venue[0]}/${c.venue[1]}</span>` : ""}${c.h2h[1] ? `<span class="chip">vs ${esc(c.opp.abbr)} ${c.h2h[0]}/${c.h2h[1]}</span>` : ""}</div>
+    <div style="display:flex;gap:2px;margin:6px 0" class="strip">${strip}</div>
+    ${why.map(w => `<div style="font-size:12.5px">✓ ${esc(w)}</div>`).join("")}${against.map(w => `<div style="font-size:12.5px;color:var(--mute)">✗ ${esc(w)}</div>`).join("")}
+    ${c.thin ? `<div style="font-size:12.5px;color:var(--mute)">⚠ ${esc(c.thin)}: not enough games in this role to judge</div>` : ""}
+    ${mp != null && c.side ? `<div style="font-size:12px;color:var(--mute);margin-top:4px">Model: ${mp}% ${c.side} (proj ${c.model.mean})</div>` : ""}</div>`;
+}
 function projCard(c, i) {
   const po = Math.round(c.p_over * 100), pu = Math.round(c.p_under * 100), b = c.best;
   const yes = c.market === "dd" ? "Yes" : c.market === "anytime_td" && c.line === 0.5 ? "Scores" : "Over";
@@ -248,12 +268,13 @@ function projCard(c, i) {
     <div class="top"><span>${vs(c)} · ${day(c.date)}</span><span>${c.role ? esc(c.role) + " · " : ""}${esc(c.slot || "")}</span></div>
     <div class="who">${c.team.logo ? `<img src="${esc(c.team.logo)}" alt="">` : ""}<span class="nm">${esc(c.short)}</span>
       <span class="pos">${esc(c.pos || "")} ${esc(c.team.abbr)}</span></div>
-    <div class="prop"><span class="p">${esc(c.label)} · ${c.book_line ? "book" : "median"} line ${c.line}</span><span class="px">proj <b style="color:var(--text)">${c.mean}</b></span></div>
+    <div class="prop"><span class="p">${esc(c.label)} · ${c.book_line ? "book" : "median"} line ${c.line}</span><span class="px">proj <b style="color:var(--text)">${c.mean}</b>${c.model_mean != null && c.model_mean !== c.mean ? ` <span title="model alone, before blending with the book line">(model ${c.model_mean})</span>` : ""}</span></div>
+    ${c.flag ? `<div class="ctx"><span class="chip b" title="Edges on flagged props are usually the model missing news; ranked last.">⚠ ${esc(c.flag)}</span></div>` : ""}
     ${rangeBar(c)}
     <div class="pj"><div class="b ${c.side === "over" ? "on" : ""}"><div class="k">${yes} ${c.market === "dd" ? "" : c.line}</div><div class="v" style="color:${col(po + 15)}">${po}%</div><div class="s">fair ${odds(c.fair_over) || "–"}</div></div>
       <div class="b ${c.side === "under" ? "on" : ""}"><div class="k">${no} ${c.market === "dd" ? "" : c.line}</div><div class="v" style="color:${col(pu + 15)}">${pu}%</div><div class="s">fair ${odds(c.fair_under) || "–"}</div></div></div>
     <div class="ctx"><span class="chip">80% range ${c.p10}–${c.p90}</span>${c.last10 != null ? `<span class="chip">L10 avg ${c.last10}</span>` : ""}${
-      b ? `<span class="chip ${b.edge > 0 ? "g" : "b"}">${b.side} ${b.line} ${odds(b.price)} ${esc(b.book)} · ${b.edge > 0 ? "+" : ""}${Math.round(b.edge * 100)}% edge</span>` : ""}</div></div>`;
+      b ? `<span class="chip ${b.edge > 0 ? "g" : "b"}">${b.side} ${b.line} ${odds(b.price)}${b.est ? "*" : ""} ${esc(b.book)} · ${b.edge > 0 ? "+" : ""}${Math.round(b.edge * 100)}% edge</span>` : ""}</div></div>`;
 }
 async function renderModel() {
   $("#main").innerHTML = `<div class="empty">Loading model report…</div>`;
@@ -270,7 +291,7 @@ async function renderModel() {
     `<p>Live record starts with tonight: every projection is saved before kickoff and graded when the box score posts${lg ? ` (${lg.pending} pending)` : ""}.</p>`;
   $("#main").innerHTML = `<div class="sec" style="border:0;padding:0">
     <h3>How the model did on games it had not seen</h3>
-    <p style="color:var(--mute)">Fitted on games before ${esc(bt.train_until)}, graded on ${o.n.toLocaleString()} props after. Each prop is graded at a stand-in line (the player's recent median) because past book lines are not stored, and compared with the hit-rate method the trend cards use.</p>
+    <p style="color:var(--mute)">Fitted on games before ${esc(bt.train_until)}, graded on ${o.n.toLocaleString()} props after. Each prop is graded at a stand-in line (the player's recent median) and compared with the hit-rate method the trend cards use. The next section grades the same games at DraftKings' real line.</p>
     <div class="tiles"><div class="tile"><div class="k">Better than hit rates</div><div class="v" style="color:${o.skill > 0 ? "var(--good)" : "var(--bad)"}">${o.skill > 0 ? "+" : ""}${pc(o.skill)}</div><div class="s">Brier ${o.brier} vs ${o.brier_trend}</div></div>
       <div class="tile"><div class="k">Confident calls right</div><div class="v">${pc(o.conf_hit)}</div><div class="s">${o.conf_n.toLocaleString()} at 60%+ · hit rates ${pc(o.conf_trend_hit)}</div></div>
       <div class="tile"><div class="k">Average miss</div><div class="v">${o.mae}</div><div class="s">vs ${o.mae_last10} for last-10 average</div></div></div>
@@ -279,7 +300,35 @@ async function renderModel() {
       ${bt.markets.sort((a, b) => b.n - a.n).map(m => `<tr><td>${esc(m.label)}</td><td>${m.n.toLocaleString()}</td><td style="color:${m.skill > 0 ? "var(--good)" : "var(--bad)"}">${m.skill > 0 ? "+" : ""}${pc(m.skill)}</td><td>${pc(m.conf_hit)}</td><td>${m.mae} <span style="color:var(--mute)">/ ${m.mae_last10}</span></td></tr>`).join("")}
       </table></div></div>
     <p style="color:var(--mute)">On the chart, dots on the diagonal mean the stated chances came true that often. "vs hit rates" is the Brier skill score: how much smaller the model's squared error is than the hit-rate method's.</p>
+    ${checkSec(d.check, pc)}
+    ${bookSec(bt.book, pc)}
     ${live}<p style="color:var(--mute)">For research only. A calibrated chance is not a guaranteed win; only bet what you can afford to lose.</p></div>`;
+}
+function checkSec(ck, pc) {
+  if (!ck) return "";
+  const u = x => (x > 0 ? "+" : "") + x + "u", col = x => x > 0 ? "var(--good)" : x < 0 ? "var(--bad)" : "inherit";
+  const cell = h => h && h.n ? `${h.n} · ${pc(h.hit)} · <span style="color:${col(h.units)}">${u(h.units)}</span>` : "–";
+  const row = (name, h) => `<tr><td>${name}</td><td>${cell(h.all)}</td><td>${cell(h.first)}</td><td>${cell(h.second)}</td></tr>`;
+  return `<div class="sec"><h3>Pick Check record (player trends at the DraftKings line)</h3>
+    <p style="color:var(--mute)">Every prop from ${esc(ck.from)} to ${esc(ck.to)} with a DraftKings closing line, graded exactly as the Pick Check tab grades tonight's, using only earlier games. Count · hit rate · units at −110. The signals were chosen on the first half (before ${esc(ck.cut)}) and held on the second; the Play/Fade market lists were set from both halves, so the second half is not a clean test for them.</p>
+    <div class="scroll"><table class="rpt"><tr><th>Grade</th><th>All</th><th>1st half</th><th>2nd half</th></tr>
+    ${["Play", "Lean", "Fade"].map(g => row(g, ck.grades[g])).join("")}</table></div>
+    <div class="scroll" style="margin-top:10px"><table class="rpt"><tr><th>Net 2+ picks by market</th><th>All</th><th>1st half</th><th>2nd half</th></tr>
+    ${ck.markets.filter(m => m.all.n).map(m => row(`${esc(m.label)} ${m.side}`, m)).join("")}</table></div></div>`;
+}
+function bookSec(bk, pc) {
+  if (!bk || !bk.n) return `<div class="sec"><h3>Against real DraftKings lines</h3><p style="color:var(--mute)">No closing lines found for the graded games yet.</p></div>`;
+  const o = bk.overall, u = x => (x > 0 ? "+" : "") + x + "u", col = x => x > 0 ? "var(--good)" : x < 0 ? "var(--bad)" : "inherit";
+  const bet = b => b.n ? `${b.n} · ${pc(b.hit)} · <span style="color:${col(b.units)}">${u(b.units)}</span>` : "–";
+  return `<div class="sec"><h3>Against real DraftKings lines</h3>
+    <p style="color:var(--mute)">The same held-out games, ${esc(bk.from)} to ${esc(bk.to)}, graded at DraftKings' closing line (from ESPN) for ${o.n.toLocaleString()} props. ESPN does not publish prices, so bets are counted at −110: a side has to hit 52.4% to break even.</p>
+    <div class="tiles"><div class="tile"><div class="k">Model side right</div><div class="v">${pc(o.model_hit)}</div><div class="s">hit-rate method ${pc(o.trend_hit)} · overs hit ${pc(o.over_rate)}</div></div>
+      <div class="tile"><div class="k">Bets at 55%+</div><div class="v" style="color:${col(o.bets55.units)}">${o.bets55.n ? u(o.bets55.units) : "–"}</div><div class="s">${o.bets55.n} bets · ${pc(o.bets55.hit)} · ROI ${pc(o.bets55.roi)}</div></div>
+      <div class="tile"><div class="k">Bets at 60%+</div><div class="v" style="color:${col(o.bets60.units)}">${o.bets60.n ? u(o.bets60.units) : "–"}</div><div class="s">${o.bets60.n} bets · ${pc(o.bets60.hit)} · ROI ${pc(o.bets60.roi)}</div></div></div>
+    <div class="scroll" style="margin-top:10px"><table class="rpt"><tr><th>Market</th><th>Props</th><th>Overs hit</th><th>Model right</th><th>Hit-rate right</th><th>55%+ bets</th><th>60%+ bets</th></tr>
+    ${bk.markets.sort((a, b) => b.n - a.n).map(m => `<tr><td>${esc(m.label)}</td><td>${m.n}</td><td>${pc(m.over_rate)}</td><td>${pc(m.model_hit)}</td><td>${pc(m.trend_hit)}</td><td>${bet(m.bets55)}</td><td>${bet(m.bets60)}</td></tr>`).join("")}
+    </table></div>
+    <p style="color:var(--mute)">Bets: props where the model gives one side at least that chance; count · hit rate · units at −110 (1 unit risked per bet). Sample sizes per market are small, so read single-market results with care.</p></div>`;
 }
 const ord = n => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
 
@@ -288,11 +337,12 @@ function render() {
   if (d.loading && !d.trends.length) { $("#main").innerHTML = `<div class="empty">Building game logs for ${esc(S.league)}… the first load reads every box score and can take a few minutes.</div>`; return; }
   const t = filtered(); S.list = t;
   if (!t.length) { $("#main").innerHTML = `<div class="empty">${d.error ? "Error: " + esc(d.error) : d.games.length ? "No trends match these filters." : "No upcoming games in the window."}</div>`; return; }
-  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : S.view === "proj" ? projCard : card).join("")}</div>` +
+  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : S.view === "proj" ? projCard : S.view === "check" ? checkCard : card).join("")}</div>` +
     (t.length > S.shown ? `<button class="more" onclick="S.shown+=60;render()">Show more (${t.length - S.shown})</button>` : "") +
-    (S.view === "proj" ? `<div class="foot">Projections: each player's full range tonight from volume, efficiency, opponent and game environment (spread, total, rest), calibrated on past games. The % is the model's chance; fair is the price that breaks even at that chance. Edges appear when sportsbook prices are connected. See Model report for how it grades out.</div>` : "") +
+    (S.view === "proj" ? `<div class="foot">Projections: each player's full range tonight from volume, efficiency, opponent and game environment (spread, total, rest), calibrated on past games. The % is the model's chance; fair is the price that breaks even at that chance. Edges are against DraftKings lines at an assumed −110 (*) unless real prices are connected. With a book line, the projection is blended with it (how much per market was tested on past DraftKings lines); "model" shows the model alone. ⚠ marks props where the book is far from the model, which usually means news the model lacks; those go last. See Model report for how it grades out.</div>` : "") +
     (S.view === "alt" ? `<div class="foot">Alt Ups: how often each player clears his main line by 25% and 50% over the last 20 games, and the hit rate and fair price for each rung above it. Compare the fair price with your book's alt line price.</div>` : "") +
-    (S.view === "proj" ? "" : `<div class="foot">${t.length} trends · lines ${S.oddsOn ? "from sportsbooks where available, otherwise" : "are"} alt-line rungs from each player's own range · history from ESPN box scores. For research only; past hit rates do not predict results.</div>`);
+    (S.view === "check" ? `<div class="foot">Pick Check grades every DraftKings line on the player's own trends at that exact line: last 10 and last 5, where the line sits against his median, this venue, this opponent, the defense and his team's implied total. Net points = over points − under points; 2+ is a pick. <b>Play</b>: a market and side that won in both halves of this season's backtest. <b>Lean</b>: points without that track record, or reception overs at 0.5/1.5 (usually priced −200 or worse). <b>Fade</b>: a market and side that lost in both halves; don't bet it, whatever the trends say. Model report shows the record. Prices assumed −110.</div>` : "") +
+    (S.view === "proj" || S.view === "check" ? "" : `<div class="foot">${t.length} trends · lines ${S.oddsOn ? "from sportsbooks where available (* = DraftKings line, −110 assumed), otherwise" : "are"} alt-line rungs from each player's own range · history from ESPN box scores. For research only; past hit rates do not predict results.</div>`);
 }
 ["#fGame", "#fMarket", "#fSide", "#fMin", "#fSort", "#fRole", "#fSlot"].forEach(s => $(s).addEventListener("change", () => { S.shown = 60; render(); }));
 $("#fQ").addEventListener("input", () => { S.shown = 60; render(); });
@@ -306,8 +356,8 @@ async function openDetail(i) {
   $("#drawer").innerHTML = `<div class="dh"><h2>Loading…</h2><button class="x" onclick="closeDrawer()">×</button></div>`;
   $("#dr").classList.add("open");
   if (c.kind === "team") { S.det = await j(`/api/team?league=${S.league}&tid=${c.tid}`); return drawTeam(); }
-  S.det = await j(`/api/player?league=${S.league}&pid=${c.pid}&market=${c.market}&line=${c.line}&side=${c.side}&gid=${c.gid}`);
-  if (c.kind === "alt" || c.kind === "proj") { c.recent = c.recent || hr(S.det.rows.slice(0, 20)); c.h2h = c.h2h || hr(S.det.rows.filter(r => r.opp_id === c.opp.id).slice(0, 10));
+  S.det = await j(`/api/player?league=${S.league}&pid=${c.pid}&market=${c.market}&line=${c.line}&side=${c.side || "over"}&gid=${c.gid}`);
+  if (c.kind === "alt" || c.kind === "proj" || c.kind === "check") { c.recent = c.recent || hr(S.det.rows.slice(0, 20)); c.h2h = c.h2h || hr(S.det.rows.filter(r => r.opp_id === c.opp.id).slice(0, 10));
     c.venue = c.venue || hr(S.det.rows.filter(r => r.home === c.home).slice(0, 20)); }
   drawPlayer();
 }
@@ -379,7 +429,7 @@ function drawPlayer() {
   <div class="sec"><h3>Signals</h3>
     ${c.defense ? `<div>${esc(c.opp.abbr)} allows <b>${c.defense.allowed}</b> ${esc(c.label.toLowerCase())} per game to ${esc(c.pos || "players")} — <b>${ord(c.defense.rank)}</b> most of ${c.defense.of} teams logged (${c.side === "over" ? (c.defense.rank <= c.defense.of / 3 ? "favorable" : c.defense.rank > 2 * c.defense.of / 3 ? "tough" : "neutral") : (c.defense.rank > 2 * c.defense.of / 3 ? "favorable" : c.defense.rank <= c.defense.of / 3 ? "tough" : "neutral")} for the ${c.side}).</div>` : `<div class="t" style="color:var(--mute)">Not enough games on ${esc(c.opp.abbr)}'s defense yet.</div>`}
     <div style="margin-top:6px;color:var(--mute)">Median last 10: ${d.median ?? "–"}</div></div>
-  ${books.length ? `<div class="sec"><h3>Price comparison</h3><div class="books">${books.map(b => `<div><span>${esc(b.book)}</span><b>${odds(b.price)}</b></div>`).join("")}</div></div>` : ""}
+  ${books.length ? `<div class="sec"><h3>Price comparison</h3><div class="books">${books.map(b => `<div><span>${esc(b.book)}${b.open != null && b.open !== c.line ? ` <span style="color:var(--mute)">(opened ${b.open})</span>` : ""}</span><b>${odds(b.price)}${b.est ? "*" : ""}</b></div>`).join("")}</div>${books.some(b => b.est) ? `<div style="color:var(--mute);margin-top:4px">* Line from DraftKings via ESPN; the price is not published, so −110 is assumed.</div>` : ""}</div>` : ""}
   <div class="sec">${pickBtn(c)}</div>
   <div class="sec"><h3>Game log</h3><div class="seg">${seg.map(([k, n]) => `<button class="tab ${k === f ? "on" : ""}" onclick="S.logFilter='${k}';drawPlayer()">${n}</button>`).join("")}</div>
   <div class="scroll"><table><tr><th>Date</th><th>Vs</th><th>Result</th><th>${esc(c.label)}</th><th>Role</th><th>Slot</th>${nonzero.map(([, n]) => `<th>${n}</th>`).join("")}</tr>

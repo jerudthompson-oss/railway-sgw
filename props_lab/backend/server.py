@@ -10,7 +10,7 @@ Serves web/index.html and a small JSON API. No API keys needed.
 
 Environment variables (all optional):
   PORT            set by Railway
-  LEAGUES         comma list of ncaaf,nfl,nba (default: all three)
+  LEAGUES         comma list of ncaaf,nfl,nba (default: nfl)
   REFRESH_MIN     minutes between refreshes (default 30)
   DAYS_AHEAD      upcoming window per league, e.g. "ncaaf=7,nfl=7,nba=1"
   SEASONS_BACK    previous seasons to include in game logs (default 1)
@@ -21,7 +21,7 @@ Environment variables (all optional):
   ROLE_GAMES      games used to set a player's role tonight (default 3)
   TIMESLOTS_FOOTBALL / TIMESLOTS_BASKETBALL   kickoff windows in ET, e.g.
                   "Noon=11:00,Afternoon=15:00,Prime=19:00,After dark=22:00"
-  PROJECT_LEAGUES leagues with the projections model (default nfl,nba)
+  PROJECT_LEAGUES leagues with the projections model (default nfl)
 """
 from __future__ import annotations
 
@@ -36,12 +36,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import espn_client as espn
+import espn_lines
+import pick_check
 import odds_client as odds
 import projections as pj
 import trend_engine as trends
 
 HERE = Path(__file__).parent
-LEAGUES = [x.strip() for x in os.environ.get("LEAGUES", "ncaaf,nfl,nba").split(",") if x.strip() in espn.LEAGUES]
+LEAGUES = [x.strip() for x in os.environ.get("LEAGUES", "nfl").split(",") if x.strip() in espn.LEAGUES]
 REFRESH_MIN = float(os.environ.get("REFRESH_MIN", "30"))
 SEASONS_BACK = int(os.environ.get("SEASONS_BACK", "1"))
 DAYS = {"ncaaf": 7, "nfl": 7, "nba": 1}
@@ -85,22 +87,43 @@ def refresh(league: str) -> None:
                 positions.update(r or {})
     season_start = _season_start(league, games)
     model = trends.League(league, sport, games, upcoming, season_start, positions)
-    book = odds.lines(league, sport)
+    book, closing, lines_now = lines(league, sport, model, upcoming, season_start)
     player, team, alt = model.player_trends(book), model.team_trends(), model.alt_board(book)
     proj, projector, ledger = [], None, None
     if league in pj.PROJECT_LEAGUES:
-        projector, proj, ledger = project(league, model, book)
+        projector, proj, ledger = project(league, model, book, closing)
+    check = pick_check.board(model, projector, lines_now, season_start, proj)
+    check_bt = pick_check.backtest(model, projector, closing, season_start)
     with lock:
-        state[league].update(model=model, player=player, team=team, alt=alt, proj=proj, updated=time.time(),
+        state[league].update(check=check, check_bt=check_bt, model=model, player=player, team=team, alt=alt, proj=proj, updated=time.time(),
                              error=None, loading=False, games=len(games), upcoming=upcoming,
                              projector=projector, report=projector.report if projector else None,
                              ledger=ledger.summary() if ledger else None)
-    print(f"{league}: {len(upcoming)} upcoming, {len(games)} games, {len(player)} player + "
+    n_lines = sum(len(m) for p in book.values() for m in p.values()) // 2
+    print(f"{league}: {n_lines} book lines, {len(closing)} past games with lines, {len(upcoming)} upcoming, {len(games)} games, {len(player)} player + "
           f"{len(team)} team trends, {len(alt)} alt ups, {len(proj)} projections in {time.time() - t0:.0f}s",
           flush=True)
 
 
-def project(league: str, model, book):
+def lines(league: str, sport: str, model, upcoming: list[dict], season_start: str) -> tuple[dict, dict, dict]:
+    """Tonight's book (ESPN/DraftKings lines merged with The Odds API when set) and
+    closing lines for this season's finished games (for the real-line backtest)."""
+    espn_now, closing = {}, {}
+    if espn_lines.ENABLED and sport == "football":
+        finished = [g["gid"] for g in model.games if g["date"][:10] >= season_start]
+        with ThreadPoolExecutor(8) as pool:
+            for g, d in zip(upcoming, pool.map(lambda g: _safe(espn_lines.fetch, league, g["gid"]), upcoming)):
+                if d:
+                    espn_now[g["gid"]] = d
+            if league in pj.PROJECT_LEAGUES:
+                for gid, d in zip(finished, pool.map(lambda gid: _safe(espn_lines.closing, league, gid), finished)):
+                    if d:
+                        closing[gid] = d
+    book = espn_lines.book(espn_now, model.people, trends.norm)
+    return espn_lines.merge(book, odds.lines(league, sport)), closing, espn_now
+
+
+def project(league: str, model, book, closing=None):
     """Projections board, reusing the fitted model while the set of finished games is unchanged."""
     with lock:
         old = state[league].get("projector")
@@ -111,6 +134,7 @@ def project(league: str, model, book):
     else:
         projector = pj.Projector(model)
         projector.gids = gids
+        projector.report["book"] = projector.book_backtest(closing or {})
     board = projector.board(book)
     ledger = pj.Ledger(league, DATA_DIR)
     ledger.grade(model)
@@ -160,7 +184,7 @@ def api(path: str, q: dict) -> tuple[int, dict]:
                                       "player": len(state[lg]["player"]), "team": len(state[lg]["team"]),
                                       "projections": lg in pj.PROJECT_LEAGUES}
                                      for lg in LEAGUES],
-                         "odds": odds.status, "min_rate": trends.MIN_RATE}
+                         "odds": odds.status, "lines": espn_lines.ENABLED, "min_rate": trends.MIN_RATE}
     lg = one.get("league", "")
     if lg not in state:
         return 404, {"error": "unknown league"}
@@ -169,15 +193,15 @@ def api(path: str, q: dict) -> tuple[int, dict]:
         model = st["model"]
     if path == "/api/trends":
         kind = one.get("kind", "player")
-        if kind not in ("player", "team", "alt", "proj"):
-            return 400, {"error": "kind must be player, team, alt or proj"}
+        if kind not in ("player", "team", "alt", "proj", "check"):
+            return 400, {"error": "kind must be player, team, alt, proj or check"}
         return 200, {"league": lg, "kind": kind, "updated": st["updated"], "loading": st["loading"],
                      "error": st["error"], "trends": st.get(kind, [])[:int(one.get("limit", 3000))],
                      "games": [{k: g[k] for k in ("gid", "date", "home", "away", "line")}
                                for g in st.get("upcoming", [])]}
     if path == "/api/model":
         return 200, {"league": lg, "enabled": lg in pj.PROJECT_LEAGUES, "loading": st["loading"],
-                     "backtest": st.get("report"), "ledger": st.get("ledger"),
+                     "backtest": st.get("report"), "ledger": st.get("ledger"), "check": st.get("check_bt"),
                      "calibration": getattr(st.get("projector"), "cal", None)}
     if model is None:
         return 503, {"error": "still loading"}

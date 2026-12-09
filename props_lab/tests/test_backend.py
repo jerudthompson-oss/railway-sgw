@@ -288,3 +288,71 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(rows[0]["line"], 10.5)
         b = rows[0]["best"]
         self.assertAlmostEqual(b["edge"], b["p"] - trends.american_to_prob(-110), places=3)
+
+
+class EspnLinesTests(unittest.TestCase):
+    """DraftKings lines from ESPN's propBets feed (no prices: -110 assumed)."""
+    ITEMS = [
+        {"athlete": {"$ref": "http://x/seasons/2026/athletes/15847?lang=en"},
+         "type": {"id": "13", "name": "Total Receiving Yards (incl. overtime)"},
+         "current": {"target": {"value": 45.5}}, "open": {"target": {"value": 42.5}}},
+        {"athlete": {"$ref": "http://x/seasons/2026/athletes/15847?lang=en"},
+         "type": {"id": "31", "name": "Anytime Touchdown Scorer"}, "current": {}, "open": {}},
+        {"athlete": {"$ref": "http://x/seasons/2026/athletes/15847?lang=en"},
+         "type": {"id": "195", "name": "Receiving Yards Milestones"},
+         "current": {"target": {"value": 15.0}}},
+        {"team": {"$ref": "http://x/teams/12"}, "type": {"name": "Team Total Points"},
+         "current": {"target": {"value": 24.5}}},
+    ]
+
+    def test_parse_keeps_main_lines_only(self):
+        import espn_lines
+        got = espn_lines.parse(self.ITEMS)
+        self.assertEqual(got, {"15847": {"rec_yds": {"line": 45.5, "open": 42.5}}})
+
+    def test_book_and_merge(self):
+        import espn_lines
+        people = {"15847": {"name": "Travis Kelce"}}
+        book = espn_lines.book({"g1": espn_lines.parse(self.ITEMS)}, people, trends.norm)
+        offers = book[trends.norm("Travis Kelce")]["rec_yds"]
+        self.assertEqual(set(offers), {(45.5, "over"), (45.5, "under")})
+        self.assertEqual(offers[(45.5, "over")][0]["price"], -110)
+        self.assertTrue(offers[(45.5, "over")][0]["est"])
+        real = {trends.norm("Travis Kelce"): {"rec_yds": {(45.5, "over"): [{"book": "DraftKings", "price": -125}]}}}
+        merged = espn_lines.merge(book, real)["travis kelce"]["rec_yds"]
+        self.assertEqual(merged[(45.5, "over")], [{"book": "DraftKings", "price": -125}])
+        self.assertTrue(merged[(45.5, "under")][0]["est"])
+
+
+class BookBlendTests(unittest.TestCase):
+    """With a real line, the mean moves to line + w x (model - line)."""
+    class _P:
+        def dist(self, mk, mu, x, coef=None, size=None):
+            return pj.NB(mu, 5)
+
+    def test_blend_weights(self):
+        p = self._P()
+        out = pj.Projector.blend(p, "pass_yds", pj.NB(100, 5), 100, [], 200)   # w = 0.25
+        self.assertAlmostEqual(out.mu, 175, places=6)
+        out = pj.Projector.blend(p, "rec", pj.NB(6, 5), 6, [], 4)              # w = 0.75
+        self.assertAlmostEqual(out.mu, 5.5, places=6)
+        same = pj.NB(0.4, 5)
+        self.assertIs(pj.Projector.blend(p, "pass_int", same, 0.4, [], 0.5), same)
+
+
+class PickCheckTests(unittest.TestCase):
+    def test_signals_and_grade(self):
+        import pick_check as pc
+        vals = [6, 5, 7, 4, 6, 5, 8, 6, 3, 5]           # newest first; line 3.5
+        s = pc.signals(vals, vals, [], vals, 3.5, 1.0, 24)
+        self.assertEqual(s["l10"], (9, 10))
+        self.assertEqual(s["net"], 4)                   # L10, L5, line 36% under median, venue
+        self.assertEqual(pc.grade("rec", s["net"]), ("over", "Play"))
+        self.assertEqual(pc.grade("rec", s["net"], 1.5), ("over", "Lean"))    # juiced tiny line
+        self.assertEqual(pc.grade("rec", s["net"], 3.5), ("over", "Play"))
+        self.assertEqual(pc.grade("rush_yds", s["net"]), ("over", "Fade"))
+        self.assertEqual(pc.grade("rush_yds", -2), ("under", "Lean"))
+        self.assertEqual(pc.grade("rec", 1), ("over", "Lean"))
+        self.assertEqual(pc.grade("pass_int", 1), ("over", "Pass"))
+        u = pc.signals([1, 2, 0, 1, 2, 1, 0, 3, 1, 2], [], [1, 0], [], 3.5, 0.85, 17.5)
+        self.assertEqual(len(u["under"]), 5)            # L10 0/10, line far above median, D, H2H, total

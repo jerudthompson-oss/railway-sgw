@@ -16,10 +16,12 @@ distribution, then reads off P(over) at the main line and every alt rung.
 Everything is fitted walk-forward: each historical projection sees only games
 before it. The backtest fits the environment and shape on the older 60% of
 games and grades the newer 40% against the hit-rate approach, at a stand-in
-line (recent median, the same one Alt Ups uses) since past book lines are not
-stored. Real book prices, when ODDS_API_KEY is set, give tonight's edges.
+line (recent median, the same one Alt Ups uses). book_backtest grades the same
+held-out games again at DraftKings' real closing line where ESPN still has it
+(this season), with bets priced at -110. Tonight's edges use DraftKings lines at
+an assumed -110, or real prices when ODDS_API_KEY is set.
 
-Pro leagues first (PROJECT_LEAGUES, default nfl,nba).
+Pro leagues first (PROJECT_LEAGUES, default nfl).
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ from pathlib import Path
 import splits as sp
 import trend_engine as te
 
-PROJECT_LEAGUES = [x.strip() for x in os.environ.get("PROJECT_LEAGUES", "nfl,nba").split(",") if x.strip()]
+PROJECT_LEAGUES = [x.strip() for x in os.environ.get("PROJECT_LEAGUES", "nfl").split(",") if x.strip()]
 TRAIN_SHARE = 0.6
 MIN_PRIOR = 5          # games of history before a projection is made
 
@@ -51,6 +53,21 @@ PRIOR = {"pass_att": 120, "rush_att": 40, "tgt": 25, "rec": 20, "min": 150, None
 HALF_LIFE = {"football": 6, "basketball": 10}       # games
 DEF_WINDOW = {"football": 12, "basketball": 25}     # defense games used
 LOOKBACK = 30
+# Weight of a past game played in a different role (QB2 cameo for tonight's QB1,
+# RB1 games for a back now RB2) relative to one in tonight's role. Tuned on the
+# backtest: see book_backtest. 1.0 = roles ignored.
+ROLE_W = float(os.environ.get("ROLE_W", "0.25"))
+ROLE_POS = {"QB", "RB"}
+# With a real book line, the final mean is line + w x (model - line): the book
+# knows injuries, depth-chart moves and QB news the box scores do not. w per
+# market was picked on the first half of the Sep-Dec 2026 DraftKings backtest and
+# improved Brier on the second half in 7 of 9 markets (Pass Yards stays a loser
+# even blended: the book's QB lines beat the model).
+BOOK_W = {"rec": 0.75, "rec_yds": 0.5, "rush_yds": 0.25, "rush_att": 0.25, "rush_rec_yds": 0.25,
+          "pass_yds": 0.25, "pass_att": 0.25, "pass_td": 0.75, "pass_int": 1.0}
+# A book line outside the model's own 80% range almost always means news the
+# model lacks (a backup now starting, a demoted back). The flag covers all of
+# that player's props in the game, and flagged props are ranked last.    # starter/backup roles; receiver roles (WR2/WR3) shuffle week to week
 BINARY = {"dd", "anytime_td", "pass_int"}
 FEATURES = ("bias", "spread", "abs_spread", "total", "b2b")
 
@@ -210,13 +227,16 @@ class Projector:
                 c.done()
 
     # -------------------------------------------------- one projection
-    def base(self, pid: str, mk: str, prior: list[dict], date: str, opp_id) -> float:
-        """Mean before the environment fit. prior: games before `date`, newest first."""
+    def base(self, pid: str, mk: str, prior: list[dict], date: str, opp_id, role: str | None = None) -> float:
+        """Mean before the environment fit. prior: games before `date`, newest first.
+        role: the player's expected role; games in another role count ROLE_W as much."""
         fn = self.lg.markets[mk][1]
         grp = self._grp(pid)
         keys = self._opp_keys(mk)
         rows = prior[:LOOKBACK]
         w = [0.5 ** (i / self.hl) for i in range(len(rows))]
+        if role and ROLE_W < 1 and grp in ROLE_POS and any(e.get("role") == role for e in rows):
+            w = [wi * (1 if e.get("role") == role else ROLE_W) for wi, e in zip(w, rows)]
         (out, opp_sum), _ = self.rate_cum[(grp, mk)].before(date) if (grp, mk) in self.rate_cum else ([0, 0], 0)
         g_rate = out / opp_sum if opp_sum else 0.0
         k = PRIOR[keys[0] if keys else None]
@@ -275,11 +295,11 @@ class Projector:
                 for mk, (_, fn, *_r) in lg.markets.items():
                     if not self._eligible(pid, mk, prior):
                         continue
-                    mu = self.base(pid, mk, prior, g["date"], e["opp"].get("id"))
+                    mu = self.base(pid, mk, prior, g["date"], e["opp"].get("id"), prior[0].get("role"))
                     if mu <= 0:
                         continue
                     vals = [fn(p["s"]) for p in prior[:10]]
-                    out.append({"pid": pid, "mk": mk, "date": g["date"], "mu": mu, "x": x,
+                    out.append({"pid": pid, "gid": g["gid"], "mk": mk, "date": g["date"], "mu": mu, "x": x,
                                 "y": max(0.0, fn(e["s"])), "prior10": vals})
         out.sort(key=lambda r: r["date"])
         return out
@@ -330,6 +350,7 @@ class Projector:
         test = [r for r in recs if r["date"] >= cut]
         coef, size = self._fit(train)
         cal = _platt(self._calib_pairs(train, coef, size))
+        self._bt = (cut, coef, size, cal)       # reused by book_backtest
         rows: dict[str, list] = defaultdict(list)
         for r in test:
             line = sp.main_line(r["prior10"])
@@ -344,6 +365,64 @@ class Projector:
             rows[r["mk"]].append((pm, pt, hit, abs(r["y"] - mean_m), abs(r["y"] - statistics.mean(r["prior10"]))))
         return {"train_until": cut[:10], "n": len(test), "markets": [_grade(self.lg, mk, v) for mk, v in rows.items()],
                 "overall": _grade(self.lg, "all", [x for v in rows.values() for x in v])}
+
+    def book_backtest(self, closing: dict) -> dict | None:
+        """Grade the held-out games against the real closing line.
+
+        closing: {gid: {pid: {market: {"line", "open"}}}} (espn_lines). Uses the
+        same fit as _backtest (games before its cut only). Bets are priced at
+        -110 because ESPN publishes lines without prices."""
+        if not getattr(self, "_bt", None) or not closing:
+            return None
+        cut, coef, size, cal = self._bt
+        win = 100 / 110
+        rows: dict[str, list] = defaultdict(list)
+        dates = []
+        for r in self.records:
+            if r["date"] < cut:
+                continue
+            bl = closing.get(r["gid"], {}).get(r["pid"], {}).get(r["mk"])
+            if not bl or r["y"] == bl["line"]:
+                continue
+            line = bl["line"]
+            d = self.blend(r["mk"], self.dist(r["mk"], r["mu"], r["x"], coef, size), r["mu"], r["x"], line, coef, size)
+            pm = min(max(calibrate(d.p_over(line), cal), 0.01), 0.99)
+            pt = te.shrunk(sum(v > line for v in r["prior10"]), len(r["prior10"]))
+            rows[r["mk"]].append((pm, pt, r["y"] > line))
+            dates.append(r["date"][:10])
+
+        def grade(mk, rs):
+            n = len(rs)
+            out = {"market": mk, "label": self.lg.markets[mk][0] if mk in self.lg.markets else "All markets",
+                   "n": n, "over_rate": round(sum(h for *_, h in rs) / n, 3),
+                   "model_hit": round(sum((pm >= .5) == h for pm, _, h in rs) / n, 3),
+                   "trend_hit": round(sum((pt >= .5) == h for _, pt, h in rs if pt != .5) /
+                                      max(1, sum(pt != .5 for _, pt, _ in rs)), 3),
+                   "brier": round(sum((pm - h) ** 2 for pm, _, h in rs) / n, 4),
+                   "brier_trend": round(sum((pt - h) ** 2 for _, pt, h in rs) / n, 4)}
+            out["skill"] = round(1 - out["brier"] / out["brier_trend"], 3) if out["brier_trend"] else None
+            for t in (55, 60):
+                bets = [(pm >= .5) == h for pm, _, h in rs if abs(pm - .5) >= t / 100 - .5]
+                k = sum(bets)
+                out[f"bets{t}"] = {"n": len(bets), "hit": round(k / len(bets), 3) if bets else None,
+                                   "units": round(k * win - (len(bets) - k), 2),
+                                   "roi": round((k * win - (len(bets) - k)) / len(bets), 3) if bets else None}
+            return out
+
+        if not rows:
+            return {"n": 0, "markets": []}
+        return {"n": sum(len(v) for v in rows.values()), "from": min(dates), "to": max(dates),
+                "price": -110, "book": "DraftKings (via ESPN)",
+                "markets": [grade(mk, v) for mk, v in rows.items()],
+                "overall": grade("all", [x for v in rows.values() for x in v])}
+
+    def blend(self, mk, d, mu0, x, line, coef=None, size=None):
+        """Pull the distribution's mean toward a real book line (BOOK_W)."""
+        w = BOOK_W.get(mk, 1.0)
+        if w >= 1 or d.mu <= 0 or mk in BINARY:
+            return d
+        target = max(0.01, line + w * (d.mu - line))
+        return self.dist(mk, mu0 * target / d.mu, x, coef, size)
 
     def _calib_pairs(self, recs, coef, size) -> list[tuple[float, bool]]:
         out = []
@@ -380,22 +459,33 @@ class Projector:
                         row = self.project(pid, mk, prior, game, side, team, opp, x, book.get(mk) or {}, tn)
                         if row:
                             out.append(row)
+        news = {(r["pid"], r["gid"]): r["flag"] for r in out if r["flag"]}
+        for r in out:
+            if not r["flag"] and (r["pid"], r["gid"]) in news:
+                r["flag"] = news[(r["pid"], r["gid"])]
         # With prices: biggest edge first. Without: where the model most disagrees with the
         # player's recent median; yes/no markets (fixed 0.5 line) go after those.
-        out.sort(key=lambda r: (-(r["edge"] if r["edge"] is not None else -1),
+        out.sort(key=lambda r: (bool(r["flag"]), -(r["edge"] if r["edge"] is not None else -1),
                                 r["market"] in BINARY and not r["book_line"], -r["conf"]))
         return out
 
     def project(self, pid, mk, prior, game, side, team, opp, x, offers, tn) -> dict | None:
         lg = self.lg
         label, fn, ladder, *_ = lg.markets[mk]
-        mu0 = self.base(pid, mk, prior, game["date"], opp.get("id"))
+        mu0 = self.base(pid, mk, prior, game["date"], opp.get("id"), prior[0].get("role") or tn.get("Role"))
         if mu0 <= 0:
             return None
         d = self.dist(mk, mu0, x)
+        raw = d.mu
         vals = [fn(e["s"]) for e in prior[:10]]
         overs = {ln for (ln, s) in offers if s == "over"}
         main = max(overs, key=lambda ln: len(offers[(ln, "over")])) if overs else sp.main_line(vals)
+        flag = None
+        if overs:
+            if mk not in BINARY and not d.quantile(0.1) <= main <= d.quantile(0.9):
+                flag = ("Book line far above the model: role change or news?" if main > raw
+                        else "Book line far below the model: injury or demotion?")
+            d = self.blend(mk, d, mu0, x, main)
         step = ladder[1] - ladder[0] if len(ladder) > 1 else 1
         rungs = [round(main + i * step, 1) for i in range(5)] if mk != "dd" else [main]
         po, pu = self.p(d, main, "over"), self.p(d, main, "under")
@@ -406,6 +496,7 @@ class Projector:
             imp = te.american_to_prob(top["price"])
             if imp and (best is None or p - imp > best["edge"]):
                 best = {"line": ln, "side": s, "p": round(p, 3), "price": top["price"], "book": top["book"],
+                        "est": bool(top.get("est")),
                         "edge": round(p - imp, 3)}
         if not overs and main < max(1, ladder[0]) and mk != "dd":
             return None
@@ -414,7 +505,7 @@ class Projector:
                 "pos": person["pos"], "role": tn.get("Role"), "slot": tn.get("Timeslot"),
                 "team": team, "opp": opp, "home": side == "home", "gid": game["gid"], "date": game["date"],
                 "market": mk, "label": label, "line": main, "book_line": bool(overs),
-                "mean": round(d.mu, 1), "p10": d.quantile(0.1), "median": d.quantile(0.5),
+                "mean": round(d.mu, 1), "model_mean": round(raw, 1), "flag": flag, "p10": d.quantile(0.1), "median": d.quantile(0.5),
                 "p90": d.quantile(0.9), "p_over": round(po, 3), "p_under": round(pu, 3),
                 "fair_over": sp.american(po), "fair_under": sp.american(pu),
                 "side": "over" if po >= pu else "under", "conf": round(abs(po - pu), 3),

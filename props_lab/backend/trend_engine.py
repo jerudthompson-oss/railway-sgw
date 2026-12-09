@@ -381,6 +381,7 @@ class League:
             "gid": game["gid"], "date": game["date"], "market": mk, "label": label,
             "line": line, "side": sd, "price": best["price"] if best else None,
             "book": best["book"] if best else None, "prices": prices or [],
+            "est": bool(best and best.get("est")),
             "recent": {"k": k, "n": n}, "h2h": {"k": hk, "n": hn}, "venue": {"k": vk, "n": vn},
             "defense": d, "score": round(score, 4),
             "edge": round(score - implied, 4) if implied else None,

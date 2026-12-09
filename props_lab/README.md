@@ -18,6 +18,8 @@ props_lab/
 │   ├── trend_engine.py        hit-rate math: windows, H2H, venue, defense rank, roles, team trends, Alt Ups board
 │   ├── splits.py              game context (timeslot, rest, spread, role), splits table, Alt Ups math
 │   ├── projections.py         outcome distributions, calibrated chances, backtest, live ledger
+│   ├── espn_lines.py          free DraftKings lines from ESPN (current + closing)
+│   ├── pick_check.py          per-player trend grade of every book line + its backtest
 │   └── odds_client.py         optional real lines and prices (The Odds API)
 ├── web/
 │   └── index.html             current front end (cards, filters, detail panel, My Picks)
@@ -69,6 +71,32 @@ keeps the most demanding rung that still clears the hit-rate bar. Set
 hit chance minus the price's implied chance). Each refresh costs that service
 credits: narrow with `ODDS_MARKETS` and `ODDS_DAYS`.
 
+### Pick Check (NFL, the default tab)
+`backend/pick_check.py` grades every DraftKings line on that player's own trends at
+that exact line: last 10 / last 5 over the line, line vs his L10 median, this venue,
+this opponent, the defense and his team's implied total. Net points (over − under)
+of 2+ is a pick. QBs and RBs only count games in their current role (fewer than 5 →
+Pass). Grades: **Play** (market/side that won in both halves of the 2026 backtest:
+receptions over/under, rec yds over, pass TD under), **Lean**, **Pass**, **Fade**
+(lost in both halves: rushing overs, pass yds, pass attempts). The Model report
+re-runs the record against every closing line on each refresh. As of Dec 8 2026:
+Play 1,181 · 59.4% · +159u at −110 (1st half 57.3%, 2nd half 61.3%).
+
+### Free DraftKings lines (football)
+`backend/espn_lines.py` reads DraftKings' main over/under player lines from ESPN's
+core API (no key). ESPN publishes lines but not prices, so edges assume −110
+(shown as `-110*`). Finished games keep their closing line, cached in
+`DATA_DIR/lines_<league>/`, and the Model report grades the model against them
+("Against real DraftKings lines"). `ESPN_LINES=0` turns this off; real prices from
+`ODDS_API_KEY` replace the assumed −110.
+
+With a book line, a projection's mean is blended toward it (`BOOK_W` in
+projections.py, per market, picked on the first half of the Sep–Dec 2026 backtest and
+checked on the second half). QB and RB volume weights games in the player's current
+role (QB1 vs QB2 cameos) more (`ROLE_W`, default 0.25). A ⚠ flag marks a player whose
+book line falls outside the model's own 80% range (usually news the model lacks).
+Pass Yards still loses against real lines even blended: don't bet it off the model.
+
 ### Projections (NFL, NBA)
 For each player and market tonight: projected mean, 80% range, calibrated chance over and under the line
 and every alt rung, and the fair price. Mean = recency-weighted volume (attempts, targets, minutes) x
@@ -76,7 +104,7 @@ efficiency pulled toward the position rate x what the opponent allows x a game-e
 (spread, total, back-to-back) fitted on history; shape is negative binomial with a fitted size per market;
 chances are recalibrated (Platt) on past games. Everything is walk-forward: a projection only sees earlier
 games. **Model report** grades the newest 40% of history against the hit-rate method. A ledger in DATA_DIR
-saves each pre-game projection and grades it after the game. `PROJECT_LEAGUES` (default `nfl,nba`).
+saves each pre-game projection and grades it after the game. `PROJECT_LEAGUES` (default `nfl`).
 
 ## Run
 
@@ -94,7 +122,7 @@ redeploys.
 
 | Variable | Default | |
 |---|---|---|
-| `LEAGUES` | `ncaaf,nfl,nba` | which leagues to build |
+| `LEAGUES` | `nfl` | which leagues to build (one sport at a time; add `ncaaf`, `nba` later) |
 | `DAYS_AHEAD` | `ncaaf=7,nfl=7,nba=1` | upcoming window per league |
 | `SEASONS_BACK` | `1` | earlier seasons in game logs |
 | `REFRESH_MIN` | `30` | minutes between refreshes |
