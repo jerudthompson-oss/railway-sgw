@@ -300,9 +300,31 @@ async function renderModel() {
       ${bt.markets.sort((a, b) => b.n - a.n).map(m => `<tr><td>${esc(m.label)}</td><td>${m.n.toLocaleString()}</td><td style="color:${m.skill > 0 ? "var(--good)" : "var(--bad)"}">${m.skill > 0 ? "+" : ""}${pc(m.skill)}</td><td>${pc(m.conf_hit)}</td><td>${m.mae} <span style="color:var(--mute)">/ ${m.mae_last10}</span></td></tr>`).join("")}
       </table></div></div>
     <p style="color:var(--mute)">On the chart, dots on the diagonal mean the stated chances came true that often. "vs hit rates" is the Brier skill score: how much smaller the model's squared error is than the hit-rate method's.</p>
+    ${checkLiveSec(d.check_ledger, pc)}
     ${checkSec(d.check, pc)}
     ${bookSec(bt.book, pc)}
     ${live}<p style="color:var(--mute)">For research only. A calibrated chance is not a guaranteed win; only bet what you can afford to lose.</p></div>`;
+}
+function recTxt(r) {
+  if (!r) return "–";
+  const u = r.units > 0 ? "+" + r.units : "" + r.units;
+  return `<b>${r.wins}-${r.losses}${r.pushes ? "-" + r.pushes : ""}</b>${r.hit != null ? ` (${Math.round(r.hit * 1000) / 10}%)` : ""} <span style="color:${r.units > 0 ? "var(--good)" : r.units < 0 ? "var(--bad)" : "inherit"}">${u}u</span>${r.pending ? ` · ${r.pending} pending` : ""}`;
+}
+function liveBanner(L) {
+  if (!L) return "";
+  const p = L.record.Play, l = L.record.Lean;
+  return `<div class="sec" style="border:0;padding:0 0 10px"><div class="tiles">
+    <div class="tile"><div class="k">Live Play record</div><div class="v" style="font-size:18px">${recTxt(p)}</div><div class="s">saved before kickoff, graded from the box score, −110</div></div>
+    <div class="tile"><div class="k">Live Lean record</div><div class="v" style="font-size:18px">${recTxt(l)}</div><div class="s">results list in Model report</div></div></div></div>`;
+}
+function checkLiveSec(L, pc) {
+  if (!L) return "";
+  const rows = L.recent || [];
+  return `<div class="sec"><h3>Pick Check live record</h3>
+    <p>Play ${recTxt(L.record.Play)} · Lean ${recTxt(L.record.Lean)}</p>
+    <p style="color:var(--mute)">Each Play and Lean is saved with its last grade before kickoff and graded when the box score posts. Void = no box-score line for the player (football box scores skip players without a stat).</p>
+    ${rows.length ? `<div class="scroll"><table class="rpt"><tr><th>Date</th><th>Player</th><th>Pick</th><th>Grade</th><th>Actual</th><th>Result</th></tr>
+    ${rows.map(r => `<tr><td>${esc(r.date.slice(5, 10))}</td><td>${esc(r.name)} <span style="color:var(--mute)">${esc(r.team)} ${r.home ? "vs" : "@"} ${esc(r.opp)}</span></td><td>${r.side === "over" ? "Over" : "Under"} ${r.line} ${esc(r.label)}</td><td>${r.grade} ${r.net > 0 ? "+" : ""}${r.net}</td><td>${r.actual ?? "–"}</td><td style="color:${r.result === "win" ? "var(--good)" : r.result === "loss" ? "var(--bad)" : "inherit"}">${r.result}</td></tr>`).join("")}</table></div>` : `<p style="color:var(--mute)">No graded picks yet: the first ones land after Thursday's game.</p>`}</div>`;
 }
 function checkSec(ck, pc) {
   if (!ck) return "";
@@ -337,7 +359,7 @@ function render() {
   if (d.loading && !d.trends.length) { $("#main").innerHTML = `<div class="empty">Building game logs for ${esc(S.league)}… the first load reads every box score and can take a few minutes.</div>`; return; }
   const t = filtered(); S.list = t;
   if (!t.length) { $("#main").innerHTML = `<div class="empty">${d.error ? "Error: " + esc(d.error) : d.games.length ? "No trends match these filters." : "No upcoming games in the window."}</div>`; return; }
-  $("#main").innerHTML = `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : S.view === "proj" ? projCard : S.view === "check" ? checkCard : card).join("")}</div>` +
+  $("#main").innerHTML = (S.view === "check" ? liveBanner(d.ledger) : "") + `<div class="grid">${t.slice(0, S.shown).map(S.view === "alt" ? altCard : S.view === "proj" ? projCard : S.view === "check" ? checkCard : card).join("")}</div>` +
     (t.length > S.shown ? `<button class="more" onclick="S.shown+=60;render()">Show more (${t.length - S.shown})</button>` : "") +
     (S.view === "proj" ? `<div class="foot">Projections: each player's full range tonight from volume, efficiency, opponent and game environment (spread, total, rest), calibrated on past games. The % is the model's chance; fair is the price that breaks even at that chance. Edges are against DraftKings lines at an assumed −110 (*) unless real prices are connected. With a book line, the projection is blended with it (how much per market was tested on past DraftKings lines); "model" shows the model alone. ⚠ marks props where the book is far from the model, which usually means news the model lacks; those go last. See Model report for how it grades out.</div>` : "") +
     (S.view === "alt" ? `<div class="foot">Alt Ups: how often each player clears his main line by 25% and 50% over the last 20 games, and the hit rate and fair price for each rung above it. Compare the fair price with your book's alt line price.</div>` : "") +

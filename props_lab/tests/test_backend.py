@@ -356,3 +356,35 @@ class PickCheckTests(unittest.TestCase):
         self.assertEqual(pc.grade("pass_int", 1), ("over", "Pass"))
         u = pc.signals([1, 2, 0, 1, 2, 1, 0, 3, 1, 2], [], [1, 0], [], 3.5, 0.85, 17.5)
         self.assertEqual(len(u["under"]), 5)            # L10 0/10, line far above median, D, H2H, total
+
+
+class PickLedgerTests(unittest.TestCase):
+    def test_record_freeze_grade(self):
+        import tempfile
+        import pick_check as pc
+
+        def row(pid, grade, side, line, date="2026-12-13T18:00Z"):
+            return {"gid": "g1", "pid": pid, "market": "rec", "label": "Receptions", "name": pid,
+                    "team": {"abbr": "KC"}, "opp": {"abbr": "CIN"}, "home": False, "date": date,
+                    "line": line, "side": side, "grade": grade, "net": 3 if side == "over" else -3,
+                    "over": ["a"], "under": ["b"]}
+
+        class LG:
+            games = [{"gid": "g1"}]
+            markets = {"rec": ("Receptions", lambda s: s.get("rec", 0))}
+            _index = {("p1", "g1"): {"s": {"rec": 5}}, ("p2", "g1"): {"s": {"rec": 5}}}
+
+        with tempfile.TemporaryDirectory() as d:
+            led = pc.Ledger("nfl", d)
+            led.record([row("p1", "Play", "over", 3.5), row("p2", "Lean", "under", 4.5),
+                        row("p3", "Play", "under", 2.5), row("p4", "Pass", None, 1.5)], "2026-12-12T00:00Z")
+            self.assertEqual(set(led.rows), {"g1|p1|rec", "g1|p2|rec", "g1|p3|rec"})
+            led.record([row("p1", "Lean", "over", 4.5)], "2026-12-13T19:00Z")    # after kickoff: frozen
+            self.assertEqual(led.rows["g1|p1|rec"]["line"], 3.5)
+            self.assertEqual(led.pending_gids("2026-12-14T00:00Z"), {"g1"})
+            led.grade(LG())
+            self.assertEqual([led.rows[f"g1|{p}|rec"]["result"] for p in ("p1", "p2", "p3")], ["win", "loss", "void"])
+            led.save()
+            sm = pc.Ledger("nfl", d).summary()
+            self.assertEqual((sm["record"]["Play"]["wins"], sm["record"]["Play"]["voids"]), (1, 1))
+            self.assertEqual(sm["record"]["Lean"]["losses"], 1)

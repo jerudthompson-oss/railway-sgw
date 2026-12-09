@@ -22,6 +22,7 @@ this on every refresh so the numbers move as the season goes on.
 """
 from __future__ import annotations
 
+import json
 import statistics
 from collections import defaultdict
 
@@ -195,3 +196,79 @@ def backtest(lg, projector, closing: dict, season_start: str) -> dict | None:
             "grades": {g: halves([r for r in rows if r[3] == g]) for g in ("Play", "Lean", "Fade")},
             "markets": [{"market": mk, "label": lg.markets[mk][0], "side": side, **halves(
                 [r for r in rs if r[5] >= PICK_NET])} for (mk, side), rs in sorted(by.items())]}
+
+
+# ---------------------------------------------------------------- live record
+class Ledger:
+    """Tonight's Play and Lean picks saved before kickoff and graded from the box score.
+
+    The last pre-kickoff grade counts (lines and grades move during the week).
+    A player with no box-score line after his game is void: football box scores
+    only list players who recorded a stat, so a DNP and a zero look the same."""
+
+    def __init__(self, league: str, data_dir: str):
+        from pathlib import Path
+        self.path = Path(data_dir) / f"pickcheck_{league}.json"
+        try:
+            self.rows = json.loads(self.path.read_text())
+        except Exception:
+            self.rows = {}
+
+    def record(self, board: list[dict], now_iso: str) -> None:
+        for r in board:
+            key = f'{r["gid"]}|{r["pid"]}|{r["market"]}'
+            if r["date"] <= now_iso or self.rows.get(key, {}).get("result"):
+                continue                       # started or graded: frozen
+            if r["grade"] not in ("Play", "Lean") and key not in self.rows:
+                continue
+            self.rows[key] = {"gid": r["gid"], "pid": r["pid"], "market": r["market"], "label": r["label"],
+                              "name": r["name"], "team": r["team"].get("abbr"), "opp": r["opp"].get("abbr"),
+                              "home": r["home"], "date": r["date"], "line": r["line"], "side": r["side"],
+                              "grade": r["grade"], "net": r["net"],
+                              "why": r["over"] if r["side"] == "over" else r["under"] if r["side"] == "under" else [],
+                              "saved": now_iso}
+
+    def pending_gids(self, before_iso: str) -> set[str]:
+        """Ungraded picks whose game started before `before_iso` (final by now)."""
+        return {r["gid"] for r in self.rows.values()
+                if not r.get("result") and r["grade"] in ("Play", "Lean") and r["date"] < before_iso}
+
+    def grade(self, lg, extra_games: list[dict] = ()) -> None:
+        """Grade from the league's logged games plus any finished games fetched for it."""
+        stats = {(pid, gid): e["s"] for (pid, gid), e in lg._index.items()}
+        done = {g["gid"] for g in lg.games}
+        for g in extra_games:
+            done.add(g["gid"])
+            for p in g["players"]:
+                stats[(p["id"], g["gid"])] = p["stats"]
+        for row in self.rows.values():
+            if row.get("result") or row["gid"] not in done or row["grade"] not in ("Play", "Lean"):
+                continue
+            s = stats.get((row["pid"], row["gid"]))
+            if s is None or row["market"] not in lg.markets:
+                row["result"], row["actual"] = "void", None
+                continue
+            y = lg.markets[row["market"]][1](s)
+            row["actual"] = y
+            row["result"] = "push" if y == row["line"] else "win" if (y > row["line"]) == (row["side"] == "over") else "loss"
+
+    def save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(self.rows))
+        except OSError as exc:
+            print(f"pick ledger save: {exc}", flush=True)
+
+    def summary(self) -> dict:
+        live = [r for r in self.rows.values() if r["grade"] in ("Play", "Lean")]
+        out = {}
+        for g in ("Play", "Lean"):
+            rs = [r for r in live if r["grade"] == g]
+            w = sum(r.get("result") == "win" for r in rs)
+            lo = sum(r.get("result") == "loss" for r in rs)
+            out[g] = {"wins": w, "losses": lo, "pushes": sum(r.get("result") == "push" for r in rs),
+                      "voids": sum(r.get("result") == "void" for r in rs),
+                      "pending": sum(not r.get("result") for r in rs),
+                      "hit": round(w / (w + lo), 3) if w + lo else None, "units": round(w * WIN - lo, 2)}
+        graded = sorted((r for r in live if r.get("result")), key=lambda r: r["date"], reverse=True)
+        return {"record": out, "recent": graded[:60]}

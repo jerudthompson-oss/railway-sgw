@@ -94,8 +94,9 @@ def refresh(league: str) -> None:
         projector, proj, ledger = project(league, model, book, closing)
     check = pick_check.board(model, projector, lines_now, season_start, proj)
     check_bt = pick_check.backtest(model, projector, closing, season_start)
+    check_ledger = pick_ledger(league, model, check)
     with lock:
-        state[league].update(check=check, check_bt=check_bt, model=model, player=player, team=team, alt=alt, proj=proj, updated=time.time(),
+        state[league].update(check=check, check_bt=check_bt, check_ledger=check_ledger, model=model, player=player, team=team, alt=alt, proj=proj, updated=time.time(),
                              error=None, loading=False, games=len(games), upcoming=upcoming,
                              projector=projector, report=projector.report if projector else None,
                              ledger=ledger.summary() if ledger else None)
@@ -121,6 +122,19 @@ def lines(league: str, sport: str, model, upcoming: list[dict], season_start: st
                         closing[gid] = d
     book = espn_lines.book(espn_now, model.people, trends.norm)
     return espn_lines.merge(book, odds.lines(league, sport)), closing, espn_now
+
+
+def pick_ledger(league: str, model, check: list[dict]) -> dict:
+    """Save tonight's Play/Lean picks before kickoff; grade finished ones."""
+    ledger = pick_check.Ledger(league, DATA_DIR)
+    known = {g["gid"] for g in model.games}
+    final_by = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(time.time() - 8 * 3600))
+    extra = [g for g in (_safe(espn.fetch_game, league, gid)
+                         for gid in ledger.pending_gids(final_by) - known) if g]
+    ledger.grade(model, extra)
+    ledger.record(check, time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()))
+    ledger.save()
+    return ledger.summary()
 
 
 def project(league: str, model, book, closing=None):
@@ -197,11 +211,13 @@ def api(path: str, q: dict) -> tuple[int, dict]:
             return 400, {"error": "kind must be player, team, alt, proj or check"}
         return 200, {"league": lg, "kind": kind, "updated": st["updated"], "loading": st["loading"],
                      "error": st["error"], "trends": st.get(kind, [])[:int(one.get("limit", 3000))],
+                     "ledger": st.get("check_ledger") if kind == "check" else None,
                      "games": [{k: g[k] for k in ("gid", "date", "home", "away", "line")}
                                for g in st.get("upcoming", [])]}
     if path == "/api/model":
         return 200, {"league": lg, "enabled": lg in pj.PROJECT_LEAGUES, "loading": st["loading"],
                      "backtest": st.get("report"), "ledger": st.get("ledger"), "check": st.get("check_bt"),
+                     "check_ledger": st.get("check_ledger"),
                      "calibration": getattr(st.get("projector"), "cal", None)}
     if model is None:
         return 503, {"error": "still loading"}
