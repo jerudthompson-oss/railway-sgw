@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Market prices in the dashboard</title>
-<meta name="claude:search" content="A meeting brief proposing how to show scraped grocery competitor prices inside an existing sales dashboard, at different depths for senior staff, category managers and store managers. It opens with a clickable mock-up that switches between the three views, then covers what each level sees, starting with a few hundred tracked items, fair grocery price comparisons, simplicity rules and the questions to settle. Plain white page with black type and a vermilion accent.">
+<meta name="claude:search" content="A meeting brief proposing how to show scraped grocery competitor prices inside an existing corporate sales dashboard, with views for leadership, category managers and the pricing team. It opens with a clickable mock-up that switches between the three views, then covers a weekly rhythm for reacting to competitor moves, what each team sees, starting with a few hundred tracked items, fair grocery comparisons, simplicity rules and the questions to settle. Plain white page with black type and a vermilion accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -96,36 +96,47 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .later{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;padding:0;list-style:none}
 .later li{border:1px solid #4a423c;border-radius:8px;padding:8px 12px;color:#d9d1ca}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.acts span{font-size:13px;font-weight:600;padding:6px 10px;border-radius:6px;border:1px solid var(--line)}
+.acts span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.due{color:var(--acc2);font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:0;margin-top:20px;border-top:3px solid var(--ink)}
+.step{padding:16px 18px 16px 0}
+.step+.step{padding-left:18px;border-left:1px solid var(--line)}
+@media(max-width:620px){.step+.step{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
+.step .when{font:800 24px/1.05 "Sofia Sans Condensed",sans-serif;color:var(--acc2);margin-bottom:6px}
+.step b{display:block;margin-bottom:2px}
+.step span{font-size:15px;color:var(--mut)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <nav class="scroll" aria-label="Sections">
-  <a href="#mock">Mock-up</a><a href="#levels">What each level sees</a><a href="#start">Starting with 500–800 items</a><a href="#fair">Fair comparisons</a><a href="#simple">Keep it simple</a><a href="#decide">Questions to settle</a>
+  <a href="#mock">Mock-up</a><a href="#rhythm">Weekly rhythm</a><a href="#levels">Who sees what</a><a href="#start">Starting with 500–800 items</a><a href="#fair">Fair comparisons</a><a href="#simple">Keep it simple</a><a href="#decide">Questions to settle</a>
 </nav>
 
 <header class="band" id="mock">
   <div class="wrap">
-    <h1>Same prices, different depth for each level</h1>
-    <p class="lead">The scraper already tracks the top 500–800 items, the ones shoppers judge our prices by. The open question is how much each level sees. Proposal: <b>one dashboard with a view for each role.</b> Senior staff see everything. Everyone below sees only what they can act on, written as an answer rather than raw data.</p>
+    <h1>See the market sooner, and decide what to do about it</h1>
+    <p class="lead">The scraper already tracks the top 500–800 items, the ones shoppers judge our prices by. For corporate, the goal is to <b>turn competitor moves into decisions within the week.</b> Proposal: one market prices tab in the sales dashboard, with a default view for each team. Leadership sees where we stand, category managers see what needs a decision, and the pricing team sees whether the data can be trusted.</p>
 
     <div class="mock">
       <div class="bar"><strong>Sales dashboard · Market prices</strong>
         <div class="roles" role="group" aria-label="View as">
-          <button type="button" id="r-senior" aria-pressed="true">Senior</button>
+          <button type="button" id="r-lead" aria-pressed="true">Leadership</button>
           <button type="button" id="r-cat" aria-pressed="false">Category manager</button>
-          <button type="button" id="r-store" aria-pressed="false">Store manager</button>
+          <button type="button" id="r-price" aria-pressed="false">Pricing team</button>
         </div>
       </div>
 
-      <div id="v-senior" class="view-wrap">
+      <div id="v-lead">
         <div class="filt"><span class="chip">Period <b>Last 13 weeks</b></span><span class="chip">Zone <b>All</b></span><span class="chip">Category <b>All</b></span><span class="chip">Competitor <b>All</b></span><span class="chip">Price <b>Shelf + promo</b></span></div>
         <div class="view">
           <div class="tiles">
             <div class="tile hot"><div class="k">+3%</div><div class="s">We're 3% <b>above</b> market across 640 tracked items</div><div class="t">Was +2% four weeks ago</div></div>
             <div class="tile hot"><div class="k">22</div><div class="s">of our 75 key value items are priced above market</div><div class="t">Milk, eggs, bread, bananas and the like</div></div>
             <div class="tile"><div class="k">64%</div><div class="s">of sales come from tracked items</div><div class="t">The other 36% are not tracked yet</div></div>
-            <div class="tile"><div class="k">47</div><div class="s">competitor promotions on tracked items this week</div><div class="t">Prices checked today, 6:00 AM</div></div>
+            <div class="tile"><div class="k">31</div><div class="s">competitor moves answered this week</div><div class="t">16 still need a decision by Wednesday</div></div>
           </div>
           <div class="two">
             <div class="panel"><h4>Our price gap against each competitor, 13 weeks</h4><div class="sub">Tracked items, per-unit price, all zones</div><svg id="chart" aria-label="Line chart of our price gap against three competitors over 13 weeks"></svg></div>
@@ -135,53 +146,64 @@ td.n,th.n{text-align:right;white-space:nowrap}
         </div>
       </div>
 
-      <div id="v-cat" class="view-wrap" hidden>
-        <div class="filt"><span class="chip lock">Category <b>Dairy</b> (yours)</span><span class="chip">Period <b>This week</b></span><span class="chip">Zone <b>All</b></span></div>
+      <div id="v-cat" hidden>
+        <div class="filt"><span class="chip">Category <b>Dairy</b> (yours)</span><span class="chip">Period <b>This week</b></span><span class="chip">Zone <b>All</b></span></div>
         <div class="view">
           <div class="tiles">
             <div class="tile"><div class="k">14</div><div class="s">of your dairy items are tracked</div><div class="t">They make up 58% of dairy sales</div></div>
             <div class="tile hot"><div class="k">2</div><div class="s">items more than 5% above market</div><div class="t">Gallon milk and Greek yogurt</div></div>
-            <div class="tile"><div class="k">3</div><div class="s">competitor promotions on your items</div><div class="t">Ending Saturday or sooner</div></div>
+            <div class="tile hot"><div class="k">3</div><div class="s">competitor moves need your decision</div><div class="t">Due Wednesday</div></div>
           </div>
           <div class="two">
-            <div class="panel"><h4>Your tracked items</h4><div class="sub">With only 14 items, show each one rather than a category average</div>
-              <table class="stack"><thead><tr><th>Item</th><th class="n">Ours</th><th class="n">Market</th><th>Position</th></tr></thead><tbody id="dairy"></tbody></table></div>
-            <div class="panel"><h4>Competitor promotions on your items</h4><div class="sub">This week's ads, loyalty prices and digital coupons</div>
-              <ul class="promo" id="promos"></ul>
+            <div class="panel"><h4>Competitor moves on your items</h4><div class="sub">Choose a response for each. It's logged with your name.</div>
+              <ul class="promo" id="moves"></ul></div>
+            <div class="panel"><h4>Your tracked items</h4><div class="sub">With only 14 items, show each one rather than an average</div>
+              <table class="stack"><thead><tr><th>Item</th><th class="n">Ours</th><th class="n">Market</th><th>Position</th><th class="n">Margin if matched</th></tr></thead><tbody id="dairy"></tbody></table>
               <button type="button" class="req">+ Request an item to track</button></div>
           </div>
         </div>
       </div>
 
-      <div id="v-store" class="view-wrap" hidden>
-        <div class="filt"><span class="chip lock">Store <b>#214</b> (yours)</span><span class="chip lock">Compared with <b>2 nearby stores</b></span><span class="chip">Week of <b>Dec 14</b></span></div>
+      <div id="v-price" hidden>
+        <div class="filt"><span class="chip">Run <b>Today, 6:00 AM</b></span><span class="chip">Competitor <b>All</b></span><span class="chip">Issue <b>Any</b></span></div>
         <div class="view">
-          <div class="two">
-            <div class="panel"><h4>Three things for your store this week</h4><div class="sub">Written for the Monday walk-through</div>
-              <ol class="todo">
-                <li><b>Check the milk and egg shelf tags</b><span>Competitor B has milk 2 for $6 in its ad. Customers will compare, so our tags must be right.</span></li>
-                <li><b>Expect price-match questions on Coke 12-packs</b><span>Competitor A is at $6.99 with its loyalty card. Make sure staff know our price-match policy.</span></li>
-                <li><b>Feature bananas on the end cap</b><span>At $0.58/lb we're the lowest in town.</span></li>
-              </ol></div>
-            <div class="panel"><h4>Key items against nearby stores</h4><div class="sub">Position only. No margins, no other zones.</div>
-              <table class="stack"><thead><tr><th>Item</th><th class="n">Ours</th><th>Position</th></tr></thead><tbody id="kvi"></tbody></table></div>
+          <div class="tiles">
+            <div class="tile"><div class="k">91%</div><div class="s">of tracked items have an exact match</div><div class="t">Same UPC or agreed pairing</div></div>
+            <div class="tile hot"><div class="k">1 of 6</div><div class="s">competitor sites failed today</div><div class="t">Competitor C: using yesterday's prices</div></div>
+            <div class="tile"><div class="k">38</div><div class="s">store-brand items need a pairing</div><div class="t">Shown as "no match" until paired</div></div>
+            <div class="tile"><div class="k">5</div><div class="s">item requests from category managers</div><div class="t">Oldest: 9 days</div></div>
           </div>
+          <div class="panel"><h4>Data to check before Monday's review</h4><div class="sub">Anything here is left out of leadership numbers until fixed</div>
+            <table class="stack"><thead><tr><th>Item</th><th>Issue</th><th>Suggested fix</th></tr></thead><tbody id="fix"></tbody></table></div>
         </div>
       </div>
     </div>
-    <p class="note" style="margin-top:10px">Sample items, prices and numbers for illustration only. Click the buttons to switch views. Associates would get no screen, just a printed price-match sheet from the store manager.</p>
+    <p class="note" style="margin-top:10px">Sample items, prices and numbers for illustration only. Click the buttons to switch views.</p>
   </div>
 </header>
 
-<section class="band alt" id="levels">
+<section class="band alt" id="rhythm">
   <div class="wrap">
-    <h2>Show each level only what they can act on</h2>
-    <p>Prices are set centrally, so the levels below senior aren't deciding prices. They're watching, checking and explaining. Each view should match the decisions that level actually makes.</p>
+    <h2>A weekly rhythm turns data into reactions</h2>
+    <p>A dashboard on its own gets looked at. A routine gets acted on. Tie the tool to the week so every competitor move gets an answer and an owner.</p>
+    <div class="steps">
+      <div class="step"><div class="when">Monday, 6 AM</div><b>Prices checked</b><span>The pricing team clears anything flagged before the review.</span></div>
+      <div class="step"><div class="when">Monday</div><b>Leadership glance</b><span>Where we stand, what moved, and which categories are exposed.</span></div>
+      <div class="step"><div class="when">By Wednesday</div><b>Category managers respond</b><span>Each competitor move gets Respond, Hold or Watch, with their name on it.</span></div>
+      <div class="step"><div class="when">Next week</div><b>Did it work?</b><span>Did the gap close, and did unit sales follow? The decision log becomes the case for expanding.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="levels">
+  <div class="wrap">
+    <h2>Each team starts in its own view</h2>
+    <p>Everyone at corporate can reach everything. What changes is where each team lands and what's on the first screen. Category managers and buyers vary a lot in how comfortable they are with dashboards, so their view carries the most guidance.</p>
     <div class="ladder" id="ladder"></div>
   </div>
 </section>
 
-<section class="band" id="start">
+<section class="band alt" id="start">
   <div class="wrap">
     <h2>Starting with 500–800 items is a strength, if the views are honest about it</h2>
     <p>These are the items that shape whether shoppers think we're cheap or expensive, so they're the right place to start. Coverage will be uneven, though: one category manager might have 80 tracked items and another only four.</p>
@@ -189,21 +211,21 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <div class="rule"><b>Show items, not averages, when there are few</b>Below about 10 tracked items, list each item. An average of three items says almost nothing.</div>
       <div class="rule"><b>Say what's covered</b>"14 items tracked, 58% of dairy sales" tells people the scope without them asking.</div>
       <div class="rule"><b>"Not tracked yet", never blank</b>In the existing sales views, untracked items should say so. A blank looks like a broken tool.</div>
-      <div class="rule"><b>Let managers ask for items</b>A "request an item" button builds buy-in and shows where to expand next.</div>
+      <div class="rule"><b>Let category managers ask for items</b>A "request an item" button builds buy-in and shows where to expand next.</div>
       <div class="rule"><b>Grow by category</b>Fill out one category at a time, so each manager's view becomes complete rather than spread thin.</div>
-      <div class="rule"><b>Measure the value as it grows</b>Track how often each view is opened and what changed because of it. That is the case for expanding.</div>
+      <div class="rule"><b>Measure the value as it grows</b>Count decisions made, gaps closed and sales recovered. That is the case for expanding.</div>
     </div>
   </div>
 </section>
 
-<section class="band alt" id="fair">
+<section class="band" id="fair">
   <div class="wrap">
     <h2>Grocery comparisons have to be fair, or nobody will trust them</h2>
     <p>One wrong comparison on milk, like "we're 30% high!", can cost the tool its credibility in the first week. These rules matter most in grocery.</p>
     <div class="rules">
       <div class="rule"><b>Compare per unit</b>Price per oz, lb or count, so a 12 oz box isn't compared with a 16 oz one, and "2 for $5" is read as $2.50 each.</div>
       <div class="rule"><b>Shelf price and promo price, labelled</b>Weekly ads, BOGOs, loyalty prices and digital coupons. Show what the shopper actually pays next to the regular price.</div>
-      <div class="rule"><b>Local competitors for local views</b>Competitors price by zone. A store manager needs the stores down the road, not a chain-wide average.</div>
+      <div class="rule"><b>Compare within a zone first</b>Competitors price by region. Compare like zones before rolling up to a chain-wide number.</div>
       <div class="rule"><b>Online is not in-store</b>Website and delivery-app prices often run higher than shelf prices. Label where each price came from.</div>
       <div class="rule"><b>Agreed store-brand pairings</b>National brands match on UPC. Store brands need an agreed "like item", or they stay "no match".</div>
       <div class="rule"><b>Freshness, especially for fresh</b>Show "checked today 6:00 AM". Produce and meat prices change weekly; grey out anything stale.</div>
@@ -211,33 +233,33 @@ td.n,th.n{text-align:right;white-space:nowrap}
   </div>
 </section>
 
-<section class="band" id="simple">
+<section class="band alt" id="simple">
   <div class="wrap">
     <h2>Rules that keep it easy for anyone</h2>
     <div class="ex"><div class="x">Price index 1.03 · KVI gap σ 0.04</div><div class="y">We're 3% above the market</div></div>
     <div class="rules">
-      <div class="rule"><b>Sentences, not metrics</b>Say "3% above market", never "index 1.03". Use the same wording at every level.</div>
+      <div class="rule"><b>Sentences, not metrics</b>Say "3% above market", never "index 1.03". Use the same wording in every view.</div>
       <div class="rule"><b>Colour always comes with a word</b>"Above market" in vermilion, "Below" in blue, "In range" in grey.</div>
-      <div class="rule"><b>Answer before any filter</b>Each view opens already set to the person's own category or store.</div>
+      <div class="rule"><b>Answer before any filter</b>Each view opens already set to the person's own categories.</div>
       <div class="rule"><b>Four tiles at most</b>If a fifth seems important, it replaces one of the four.</div>
-      <div class="rule"><b>Guidance with the number</b>Lower down, "above market" comes with what to do: check the tag, expect questions, ask your manager.</div>
-      <div class="rule"><b>The 10-second test</b>A store manager can say what to do this week after one look. Try it with a few real people before rolling it out.</div>
+      <div class="rule"><b>Every flag comes with a choice</b>Respond, Hold or Watch. A number nobody has to act on is just interesting.</div>
+      <div class="rule"><b>The 10-second test</b>A category manager can say what needs a decision this week after one look. Try it with two or three of them first.</div>
     </div>
   </div>
 </section>
 
-<section class="band alt" id="decide">
+<section class="band" id="decide">
   <div class="wrap">
     <h2>Questions to settle today</h2>
     <ol class="dec">
-      <li><b>Which levels get a view, and when?</b><span>Senior and category managers first, store managers next? Associates on paper only?</span></li>
-      <li><b>What stays senior-only?</b><span>Margins, pricing strategy, chain-wide totals, specific competitor detail?</span></li>
+      <li><b>Who gets a default view first?</b><span>Leadership and category managers now, merchandising and ad planning later?</span></li>
       <li><b>Shelf price, promo price, or both?</b><span>And do loyalty prices and digital coupons count?</span></li>
-      <li><b>Which competitors count, by store or zone?</b><span>Who maintains the list of "nearby stores"?</span></li>
+      <li><b>Which competitors count, and by which zones?</b><span>Who keeps that list current?</span></li>
       <li><b>What counts as "above" or "below"?</b><span>±3% on key value items, ±5% on the rest?</span></li>
+      <li><b>Do we log Respond / Hold / Watch decisions?</b><span>It adds a click, and it's what shows the tool is working.</span></li>
       <li><b>Who owns the item list?</b><span>Which items are key value items, the store-brand pairings, and requests to add items.</span></li>
-      <li><b>Does this replace manual price checks?</b><span>If stores do comp checks today, the store view should look familiar.</span></li>
-      <li><b>How will we know it's working?</b><span>Views opened, actions taken, the gap on key items closing.</span></li>
+      <li><b>How fast should we react?</b><span>Is decide-by-Wednesday realistic against competitor ad cycles?</span></li>
+      <li><b>How will we know it's working?</b><span>Decisions made, gaps closed on key items, sales recovered.</span></li>
     </ol>
   </div>
 </section>
@@ -246,7 +268,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="wrap">
     <h2>As it grows</h2>
     <p>Worth adding once people trust the first 500–800 items.</p>
-    <ul class="later"><li>More items, one category at a time</li><li>Weekly ad comparison by store</li><li>Alerts when a competitor cuts a key item</li><li>Store-brand pairing tools</li><li>Repricing suggestions</li><li>"What if we matched" margin modelling</li></ul>
+    <ul class="later"><li>More items, one category at a time</li><li>Our weekly ad against competitor ads</li><li>Alerts when a competitor cuts a key item</li><li>Store-brand pairing tools</li><li>Repricing suggestions</li><li>"What if we matched" sales and margin modelling</li></ul>
   </div>
 </section>
 
@@ -260,26 +282,25 @@ const pct=(a,b)=>{const p=Math.round((a/b-1)*100);return (p>0?"+":"")+p+"%"};
 $("cats").innerHTML=[["Beverages",88,"hi","+6%"],["Dairy",14,"hi","+5%"],["Bakery",24,"hi","+4%"],["Produce",61,"in","+1%"],["Frozen",55,"in","0%"],["Meat",38,"lo","−2%"]]
   .map(([c,n,p,g])=>`<tr><td>${c}</td><td class="n">${n}</td><td>${tag(p,g)}</td></tr>`).join("");
 
-$("dairy").innerHTML=[["Milk 2%, gallon",3.89,3.49,"hi"],["Greek yogurt, 32 oz",5.99,5.49,"hi"],["Large eggs, dozen",3.29,3.19,"in"],["Shredded cheddar, 8 oz",2.79,2.69,"in"],["Store-brand butter, 1 lb",3.99,4.29,"lo"]]
-  .map(([n,o,m,p])=>`<tr><td>${n}</td><td class="n">$${o.toFixed(2)}</td><td class="n">$${m.toFixed(2)}</td><td>${tag(p,pct(o,m))}</td></tr>`).join("")
-  +`<tr><td colspan="4" class="note">+ 9 more items in range</td></tr>`;
+$("dairy").innerHTML=[["Milk 2%, gallon",3.89,3.49,"hi","−4 pts"],["Greek yogurt, 32 oz",5.99,5.49,"hi","−3 pts"],["Large eggs, dozen",3.29,3.19,"in","−1 pt"],["Shredded cheddar, 8 oz",2.79,2.69,"in","−1 pt"],["Store-brand butter, 1 lb",3.99,4.29,"lo","—"]]
+  .map(([n,o,m,p,g])=>`<tr><td>${n}</td><td class="n">$${o.toFixed(2)}</td><td class="n">$${m.toFixed(2)}</td><td>${tag(p,pct(o,m))}</td><td class="n">${g}</td></tr>`).join("")
+  +`<tr><td colspan="5" class="note">+ 9 more items in range</td></tr>`;
 
-$("promos").innerHTML=[["Competitor B","Milk 2%, gallon: 2 for $6","Weekly ad · ends Saturday"],["Competitor A","Greek yogurt 32 oz: $4.99","Loyalty card price"],["Competitor C","Large eggs: $2.99","Digital coupon"]]
-  .map(([c,d,s])=>`<li><b>${c}</b> · ${d}<span>${s}</span></li>`).join("");
+$("moves").innerHTML=[["Competitor B","Milk 2%, gallon: 2 for $6","Weekly ad · ends Saturday · 7 zones",""],["Competitor A","Greek yogurt 32 oz: $4.99","Loyalty card price · all zones",""],["Competitor C","Large eggs: $2.99","Digital coupon · 3 zones","Watch"]]
+  .map(([c,d,s,a])=>`<li><b>${c}</b> · ${d}<span>${s}${a?"":` · <span class="due" style="display:inline">decide by Wed</span>`}</span><div class="acts">${["Respond","Hold","Watch"].map(x=>`<span class="${x===a?"on":""}">${x}</span>`).join("")}</div></li>`).join("");
 
-$("kvi").innerHTML=[["Milk 2%, gallon","$3.89","hi"],["Large eggs, dozen","$3.29","hi"],["Coke, 12-pack","$7.49","hi"],["Bananas, per lb","$0.58","lo"],["White bread, 20 oz","$2.49","in"],["Ground beef 80/20, per lb","$4.99","in"]]
-  .map(([n,o,p])=>`<tr><td>${n}</td><td class="n">${o}</td><td>${tag(p)}</td></tr>`).join("");
+$("fix").innerHTML=[["Store-brand yogurt, 32 oz","No agreed pairing","Pair with national-brand Greek yogurt"],["Bananas, per lb","Competitor C price is 2 days old","Site failed today; retry at noon"],["Coke, 12-pack","Online price 18% above shelf","Use in-store price where available"],["Cheerios, 18 oz","Matched to the 12 oz box","Fix the size so per-oz pricing works"]]
+  .map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("");
 
 const L=[
-  ["Senior / pricing","Pricing strategy, margin trade-offs, where to invest","Everything: gap by competitor, zone and category; margins; 13-week trends; coverage","Nothing held back"],
-  ["Category managers","Which items to review, how to respond to competitor promotions","Their categories only: each tracked item, competitor promotions, a button to request items","Margins outside their categories, chain-wide totals"],
-  ["Store managers","Shelf tags, displays, what to tell staff this week","Their store against nearby competitors: three things to do, key items by position","Margins, other zones, raw competitor price lists"],
-  ["Department leads","Their department's shelf and signage","A printed short list from the store manager's view","Everything else"],
-  ["Associates","What to say when a customer mentions a lower price","No screen. A one-page price-match sheet","Everything else"]
+  ["Leadership","Pricing strategy, where to invest, which fights to pick","Overall gap by competitor, zone and category; key value items; trend; decisions still open","Item-level detail, one click away"],
+  ["Category managers and buyers","How to answer each competitor move; price reviews; promo planning","Their items, competitor moves with Respond / Hold / Watch, margin if matched, item requests","Other categories and match details, one click away"],
+  ["Pricing team","Keeping the data right; deeper analysis","Everything: match quality, failed checks, pairings, exports","Nothing"],
+  ["Merchandising and ad planning (later)","Which items to feature, what to answer in next week's ad","Competitor ads and promotions on tracked items","Margins"]
 ];
-$("ladder").innerHTML=L.map(([r,d,s,h])=>`<div class="rung"><h3>${r}</h3><div><div class="lbl">Decides</div>${d}</div><div><div class="lbl">Sees</div>${s}</div><div><div class="lbl">Held back</div><span class="no">${h}</span></div></div>`).join("");
+$("ladder").innerHTML=L.map(([r,d,s,h])=>`<div class="rung"><h3>${r}</h3><div><div class="lbl">Decides</div>${d}</div><div><div class="lbl">First screen</div>${s}</div><div><div class="lbl">Not on the first screen</div><span class="no">${h}</span></div></div>`).join("");
 
-const views=["senior","cat","store"];
+const views=["lead","cat","price"];
 views.forEach(v=>$("r-"+v).addEventListener("click",()=>{
   views.forEach(w=>{$("v-"+w).hidden=w!==v;$("r-"+w).setAttribute("aria-pressed",w===v)});
 }));
