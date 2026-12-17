@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market prices in the dashboard</title>
+<meta name="claude:search" content="A meeting brief proposing how to show scraped grocery competitor prices inside an existing corporate sales dashboard, with views for leadership, category managers and the pricing team. It opens with a clickable mock-up that switches between the three views, then covers a weekly rhythm for reacting to competitor moves, what each team sees, starting with a few hundred tracked items, fair grocery comparisons, simplicity rules and the questions to settle. Plain white page with black type and a vermilion accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3ede8);--mut:light-dark(#5e5a57,#b1a8a1);--line:light-dark(#e3dfdb,#35291f);--pan:light-dark(#f6f4f2,#1c1511);--card:light-dark(#fff,#221a15);--acc:#ff4a1c;--acc2:light-dark(#d83a10,#ff7650);--low:light-dark(#1e5fd6,#7aa7ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(36px,5.4vw,54px);max-width:17ch}
+h2{font-size:clamp(30px,3.6vw,42px);max-width:24ch;margin-bottom:14px}
+h3{font-size:22px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:19px;max-width:62ch;margin-top:16px}
+.lead b{color:var(--acc2)}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:10px 12px;border-radius:8px}
+nav a:hover,nav a:focus-visible{background:var(--pan)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.note{font-size:13px;color:var(--mut)}
+
+.mock{margin-top:28px;border:1px solid var(--line);border-radius:14px;background:var(--pan);overflow:hidden;box-shadow:0 18px 40px -24px rgba(0,0,0,.35)}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.bar strong{font-size:14px;margin-right:auto}
+.roles{display:flex;gap:4px;flex-wrap:wrap}
+.roles button{font:600 14px "Instrument Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.roles button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filt{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.chip{font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.chip b{font-weight:600}
+.chip.lock{color:var(--mut)}
+.view{padding:14px;display:grid;gap:14px}
+.view[hidden]{display:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.tile .k{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:40px;line-height:1}
+.tile .s{font-size:14px;margin-top:6px}
+.tile .t{font-size:13px;color:var(--mut);margin-top:6px}
+.hot .k{color:var(--acc2)}
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h4{margin:0 0 2px;font-size:15px}
+.panel .sub{font-size:13px;color:var(--mut);margin-bottom:8px}
+#chart{width:100%;height:230px;display:block}
+#chart text{font:12.5px "Instrument Sans",sans-serif;fill:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.pos{font-size:13px;font-weight:600;white-space:nowrap}
+.pos.hi{color:var(--acc2)}.pos.lo{color:var(--low)}.pos.in{color:var(--mut)}
+.pos::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
+.promo{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}
+.promo li{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.promo span{display:block;color:var(--mut);font-size:13px}
+.req{margin-top:12px;font:600 14px "Instrument Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px dashed var(--acc);background:none;color:var(--acc2)}
+.todo{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:t}
+.todo li{position:relative;padding:12px 12px 12px 52px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.todo li::before{counter-increment:t;content:counter(t);position:absolute;left:14px;top:10px;font:800 28px/1 "Sofia Sans Condensed",sans-serif;color:var(--acc2)}
+.todo b{display:block}
+.todo span{font-size:14px;color:var(--mut)}
+
+.ladder{margin-top:18px;border-top:3px solid var(--ink)}
+.rung{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}
+.rung h3{font-size:24px}
+.rung .lbl{font-size:13px;color:var(--mut);font-weight:600;margin-bottom:2px}
+.rung .no{color:var(--acc2)}
+@media(max-width:820px){.rung{grid-template-columns:minmax(0,1fr);gap:8px}}
+.alt{background:var(--pan)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 36px;margin-top:14px}
+.rule{padding:14px 0;border-top:1px solid var(--line)}
+.rule b{display:block;margin-bottom:2px}
+.ex{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:18px 0 6px;max-width:760px}
+.ex div{padding:14px;border-radius:10px;font-size:15px}
+.ex .x{background:var(--pan);color:var(--mut);text-decoration:line-through;text-decoration-color:var(--acc)}
+.ex .y{background:var(--ink);color:var(--bg);font-weight:600}
+@media(max-width:520px){.ex{grid-template-columns:minmax(0,1fr)}}
+.dec{list-style:none;padding:0;margin:16px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 36px;counter-reset:d}
+.dec li{padding:14px 0 14px 48px;border-top:1px solid var(--line);position:relative}
+.dec li::before{counter-increment:d;content:counter(d);position:absolute;left:0;top:12px;font:800 30px/1 "Sofia Sans Condensed",sans-serif;color:var(--acc2)}
+.dec b{display:block}
+.dec span{color:var(--mut);font-size:15px}
+.dark{background:#111;color:#f3ede8}
+:root[data-theme=dark] .dark{background:#000}
+.later{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;padding:0;list-style:none}
+.later li{border:1px solid #4a423c;border-radius:8px;padding:8px 12px;color:#d9d1ca}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.acts span{font-size:13px;font-weight:600;padding:6px 10px;border-radius:6px;border:1px solid var(--line)}
+.acts span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.due{color:var(--acc2);font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:0;margin-top:20px;border-top:3px solid var(--ink)}
+.step{padding:16px 18px 16px 0}
+.step+.step{padding-left:18px;border-left:1px solid var(--line)}
+@media(max-width:620px){.step+.step{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
+.step .when{font:800 24px/1.05 "Sofia Sans Condensed",sans-serif;color:var(--acc2);margin-bottom:6px}
+.step b{display:block;margin-bottom:2px}
+.step span{font-size:15px;color:var(--mut)}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav class="scroll" aria-label="Sections">
+  <a href="#mock">Mock-up</a><a href="#rhythm">Weekly rhythm</a><a href="#levels">Who sees what</a><a href="#start">Starting with 500–800 items</a><a href="#fair">Fair comparisons</a><a href="#simple">Keep it simple</a><a href="#decide">Questions to settle</a>
+</nav>
+
+<header class="band" id="mock">
+  <div class="wrap">
+    <h1>See the market sooner, and decide what to do about it</h1>
+    <p class="lead">The scraper already tracks the top 500–800 items, the ones shoppers judge our prices by. For corporate, the goal is to <b>turn competitor moves into decisions within the week.</b> Proposal: one market prices tab in the sales dashboard, with a default view for each team. Leadership sees where we stand, category managers see what needs a decision, and the pricing team sees whether the data can be trusted.</p>
+
+    <div class="mock">
+      <div class="bar"><strong>Sales dashboard · Market prices</strong>
+        <div class="roles" role="group" aria-label="View as">
+          <button type="button" id="r-lead" aria-pressed="true">Leadership</button>
+          <button type="button" id="r-cat" aria-pressed="false">Category manager</button>
+          <button type="button" id="r-price" aria-pressed="false">Pricing team</button>
+        </div>
+      </div>
+
+      <div id="v-lead">
+        <div class="filt"><span class="chip">Period <b>Last 13 weeks</b></span><span class="chip">Zone <b>All</b></span><span class="chip">Category <b>All</b></span><span class="chip">Competitor <b>All</b></span><span class="chip">Price <b>Shelf + promo</b></span></div>
+        <div class="view">
+          <div class="tiles">
+            <div class="tile hot"><div class="k">+3%</div><div class="s">We're 3% <b>above</b> market across 640 tracked items</div><div class="t">Was +2% four weeks ago</div></div>
+            <div class="tile hot"><div class="k">22</div><div class="s">of our 75 key value items are priced above market</div><div class="t">Milk, eggs, bread, bananas and the like</div></div>
+            <div class="tile"><div class="k">64%</div><div class="s">of sales come from tracked items</div><div class="t">The other 36% are not tracked yet</div></div>
+            <div class="tile"><div class="k">31</div><div class="s">competitor moves answered this week</div><div class="t">16 still need a decision by Wednesday</div></div>
+          </div>
+          <div class="two">
+            <div class="panel"><h4>Our price gap against each competitor, 13 weeks</h4><div class="sub">Tracked items, per-unit price, all zones</div><svg id="chart" aria-label="Line chart of our price gap against three competitors over 13 weeks"></svg></div>
+            <div class="panel"><h4>By category</h4><div class="sub">Selected categories, furthest above market first</div>
+              <table class="stack"><thead><tr><th>Category</th><th class="n">Items tracked</th><th>Position</th></tr></thead><tbody id="cats"></tbody></table></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="v-cat" hidden>
+        <div class="filt"><span class="chip">Category <b>Dairy</b> (yours)</span><span class="chip">Period <b>This week</b></span><span class="chip">Zone <b>All</b></span></div>
+        <div class="view">
+          <div class="tiles">
+            <div class="tile"><div class="k">14</div><div class="s">of your dairy items are tracked</div><div class="t">They make up 58% of dairy sales</div></div>
+            <div class="tile hot"><div class="k">2</div><div class="s">items more than 5% above market</div><div class="t">Gallon milk and Greek yogurt</div></div>
+            <div class="tile hot"><div class="k">3</div><div class="s">competitor moves need your decision</div><div class="t">Due Wednesday</div></div>
+          </div>
+          <div class="two">
+            <div class="panel"><h4>Competitor moves on your items</h4><div class="sub">Choose a response for each. It's logged with your name.</div>
+              <ul class="promo" id="moves"></ul></div>
+            <div class="panel"><h4>Your tracked items</h4><div class="sub">With only 14 items, show each one rather than an average</div>
+              <table class="stack"><thead><tr><th>Item</th><th class="n">Ours</th><th class="n">Market</th><th>Position</th><th class="n">Margin if matched</th></tr></thead><tbody id="dairy"></tbody></table>
+              <button type="button" class="req">+ Request an item to track</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="v-price" hidden>
+        <div class="filt"><span class="chip">Run <b>Today, 6:00 AM</b></span><span class="chip">Competitor <b>All</b></span><span class="chip">Issue <b>Any</b></span></div>
+        <div class="view">
+          <div class="tiles">
+            <div class="tile"><div class="k">91%</div><div class="s">of tracked items have an exact match</div><div class="t">Same UPC or agreed pairing</div></div>
+            <div class="tile hot"><div class="k">1 of 6</div><div class="s">competitor sites failed today</div><div class="t">Competitor C: using yesterday's prices</div></div>
+            <div class="tile"><div class="k">38</div><div class="s">store-brand items need a pairing</div><div class="t">Shown as "no match" until paired</div></div>
+            <div class="tile"><div class="k">5</div><div class="s">item requests from category managers</div><div class="t">Oldest: 9 days</div></div>
+          </div>
+          <div class="panel"><h4>Data to check before Monday's review</h4><div class="sub">Anything here is left out of leadership numbers until fixed</div>
+            <table class="stack"><thead><tr><th>Item</th><th>Issue</th><th>Suggested fix</th></tr></thead><tbody id="fix"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:10px">Sample items, prices and numbers for illustration only. Click the buttons to switch views.</p>
+  </div>
+</header>
+
+<section class="band alt" id="rhythm">
+  <div class="wrap">
+    <h2>A weekly rhythm turns data into reactions</h2>
+    <p>A dashboard on its own gets looked at. A routine gets acted on. Tie the tool to the week so every competitor move gets an answer and an owner.</p>
+    <div class="steps">
+      <div class="step"><div class="when">Monday, 6 AM</div><b>Prices checked</b><span>The pricing team clears anything flagged before the review.</span></div>
+      <div class="step"><div class="when">Monday</div><b>Leadership glance</b><span>Where we stand, what moved, and which categories are exposed.</span></div>
+      <div class="step"><div class="when">By Wednesday</div><b>Category managers respond</b><span>Each competitor move gets Respond, Hold or Watch, with their name on it.</span></div>
+      <div class="step"><div class="when">Next week</div><b>Did it work?</b><span>Did the gap close, and did unit sales follow? The decision log becomes the case for expanding.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="levels">
+  <div class="wrap">
+    <h2>Each team starts in its own view</h2>
+    <p>Everyone at corporate can reach everything. What changes is where each team lands and what's on the first screen. Category managers and buyers vary a lot in how comfortable they are with dashboards, so their view carries the most guidance.</p>
+    <div class="ladder" id="ladder"></div>
+  </div>
+</section>
+
+<section class="band alt" id="start">
+  <div class="wrap">
+    <h2>Starting with 500–800 items is a strength, if the views are honest about it</h2>
+    <p>These are the items that shape whether shoppers think we're cheap or expensive, so they're the right place to start. Coverage will be uneven, though: one category manager might have 80 tracked items and another only four.</p>
+    <div class="rules">
+      <div class="rule"><b>Show items, not averages, when there are few</b>Below about 10 tracked items, list each item. An average of three items says almost nothing.</div>
+      <div class="rule"><b>Say what's covered</b>"14 items tracked, 58% of dairy sales" tells people the scope without them asking.</div>
+      <div class="rule"><b>"Not tracked yet", never blank</b>In the existing sales views, untracked items should say so. A blank looks like a broken tool.</div>
+      <div class="rule"><b>Let category managers ask for items</b>A "request an item" button builds buy-in and shows where to expand next.</div>
+      <div class="rule"><b>Grow by category</b>Fill out one category at a time, so each manager's view becomes complete rather than spread thin.</div>
+      <div class="rule"><b>Measure the value as it grows</b>Count decisions made, gaps closed and sales recovered. That is the case for expanding.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="fair">
+  <div class="wrap">
+    <h2>Grocery comparisons have to be fair, or nobody will trust them</h2>
+    <p>One wrong comparison on milk, like "we're 30% high!", can cost the tool its credibility in the first week. These rules matter most in grocery.</p>
+    <div class="rules">
+      <div class="rule"><b>Compare per unit</b>Price per oz, lb or count, so a 12 oz box isn't compared with a 16 oz one, and "2 for $5" is read as $2.50 each.</div>
+      <div class="rule"><b>Shelf price and promo price, labelled</b>Weekly ads, BOGOs, loyalty prices and digital coupons. Show what the shopper actually pays next to the regular price.</div>
+      <div class="rule"><b>Compare within a zone first</b>Competitors price by region. Compare like zones before rolling up to a chain-wide number.</div>
+      <div class="rule"><b>Online is not in-store</b>Website and delivery-app prices often run higher than shelf prices. Label where each price came from.</div>
+      <div class="rule"><b>Agreed store-brand pairings</b>National brands match on UPC. Store brands need an agreed "like item", or they stay "no match".</div>
+      <div class="rule"><b>Freshness, especially for fresh</b>Show "checked today 6:00 AM". Produce and meat prices change weekly; grey out anything stale.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="simple">
+  <div class="wrap">
+    <h2>Rules that keep it easy for anyone</h2>
+    <div class="ex"><div class="x">Price index 1.03 · KVI gap σ 0.04</div><div class="y">We're 3% above the market</div></div>
+    <div class="rules">
+      <div class="rule"><b>Sentences, not metrics</b>Say "3% above market", never "index 1.03". Use the same wording in every view.</div>
+      <div class="rule"><b>Colour always comes with a word</b>"Above market" in vermilion, "Below" in blue, "In range" in grey.</div>
+      <div class="rule"><b>Answer before any filter</b>Each view opens already set to the person's own categories.</div>
+      <div class="rule"><b>Four tiles at most</b>If a fifth seems important, it replaces one of the four.</div>
+      <div class="rule"><b>Every flag comes with a choice</b>Respond, Hold or Watch. A number nobody has to act on is just interesting.</div>
+      <div class="rule"><b>The 10-second test</b>A category manager can say what needs a decision this week after one look. Try it with two or three of them first.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="decide">
+  <div class="wrap">
+    <h2>Questions to settle today</h2>
+    <ol class="dec">
+      <li><b>Who gets a default view first?</b><span>Leadership and category managers now, merchandising and ad planning later?</span></li>
+      <li><b>Shelf price, promo price, or both?</b><span>And do loyalty prices and digital coupons count?</span></li>
+      <li><b>Which competitors count, and by which zones?</b><span>Who keeps that list current?</span></li>
+      <li><b>What counts as "above" or "below"?</b><span>±3% on key value items, ±5% on the rest?</span></li>
+      <li><b>Do we log Respond / Hold / Watch decisions?</b><span>It adds a click, and it's what shows the tool is working.</span></li>
+      <li><b>Who owns the item list?</b><span>Which items are key value items, the store-brand pairings, and requests to add items.</span></li>
+      <li><b>How fast should we react?</b><span>Is decide-by-Wednesday realistic against competitor ad cycles?</span></li>
+      <li><b>How will we know it's working?</b><span>Decisions made, gaps closed on key items, sales recovered.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap">
+    <h2>As it grows</h2>
+    <p>Worth adding once people trust the first 500–800 items.</p>
+    <ul class="later"><li>More items, one category at a time</li><li>Our weekly ad against competitor ads</li><li>Alerts when a competitor cuts a key item</li><li>Store-brand pairing tools</li><li>Repricing suggestions</li><li>"What if we matched" sales and margin modelling</li></ul>
+  </div>
+</section>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const pos={hi:"Above market",lo:"Below market",in:"In range"};
+const tag=(p,t)=>`<span class="pos ${p}">${pos[p]}${t?" "+t:""}</span>`;
+const pct=(a,b)=>{const p=Math.round((a/b-1)*100);return (p>0?"+":"")+p+"%"};
+
+$("cats").innerHTML=[["Beverages",88,"hi","+6%"],["Dairy",14,"hi","+5%"],["Bakery",24,"hi","+4%"],["Produce",61,"in","+1%"],["Frozen",55,"in","0%"],["Meat",38,"lo","−2%"]]
+  .map(([c,n,p,g])=>`<tr><td>${c}</td><td class="n">${n}</td><td>${tag(p,g)}</td></tr>`).join("");
+
+$("dairy").innerHTML=[["Milk 2%, gallon",3.89,3.49,"hi","−4 pts"],["Greek yogurt, 32 oz",5.99,5.49,"hi","−3 pts"],["Large eggs, dozen",3.29,3.19,"in","−1 pt"],["Shredded cheddar, 8 oz",2.79,2.69,"in","−1 pt"],["Store-brand butter, 1 lb",3.99,4.29,"lo","—"]]
+  .map(([n,o,m,p,g])=>`<tr><td>${n}</td><td class="n">$${o.toFixed(2)}</td><td class="n">$${m.toFixed(2)}</td><td>${tag(p,pct(o,m))}</td><td class="n">${g}</td></tr>`).join("")
+  +`<tr><td colspan="5" class="note">+ 9 more items in range</td></tr>`;
+
+$("moves").innerHTML=[["Competitor B","Milk 2%, gallon: 2 for $6","Weekly ad · ends Saturday · 7 zones",""],["Competitor A","Greek yogurt 32 oz: $4.99","Loyalty card price · all zones",""],["Competitor C","Large eggs: $2.99","Digital coupon · 3 zones","Watch"]]
+  .map(([c,d,s,a])=>`<li><b>${c}</b> · ${d}<span>${s}${a?"":` · <span class="due" style="display:inline">decide by Wed</span>`}</span><div class="acts">${["Respond","Hold","Watch"].map(x=>`<span class="${x===a?"on":""}">${x}</span>`).join("")}</div></li>`).join("");
+
+$("fix").innerHTML=[["Store-brand yogurt, 32 oz","No agreed pairing","Pair with national-brand Greek yogurt"],["Bananas, per lb","Competitor C price is 2 days old","Site failed today; retry at noon"],["Coke, 12-pack","Online price 18% above shelf","Use in-store price where available"],["Cheerios, 18 oz","Matched to the 12 oz box","Fix the size so per-oz pricing works"]]
+  .map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("");
+
+const L=[
+  ["Leadership","Pricing strategy, where to invest, which fights to pick","Overall gap by competitor, zone and category; key value items; trend; decisions still open","Item-level detail, one click away"],
+  ["Category managers and buyers","How to answer each competitor move; price reviews; promo planning","Their items, competitor moves with Respond / Hold / Watch, margin if matched, item requests","Other categories and match details, one click away"],
+  ["Pricing team","Keeping the data right; deeper analysis","Everything: match quality, failed checks, pairings, exports","Nothing"],
+  ["Merchandising and ad planning (later)","Which items to feature, what to answer in next week's ad","Competitor ads and promotions on tracked items","Margins"]
+];
+$("ladder").innerHTML=L.map(([r,d,s,h])=>`<div class="rung"><h3>${r}</h3><div><div class="lbl">Decides</div>${d}</div><div><div class="lbl">First screen</div>${s}</div><div><div class="lbl">Not on the first screen</div><span class="no">${h}</span></div></div>`).join("");
+
+const views=["lead","cat","price"];
+views.forEach(v=>$("r-"+v).addEventListener("click",()=>{
+  views.forEach(w=>{$("v-"+w).hidden=w!==v;$("r-"+w).setAttribute("aria-pressed",w===v)});
+}));
+
+const comp=[["Competitor A",[2,2,1,2,2,3,3,2,3,3,4,4,5],"var(--acc)"],["Competitor B",[1,1,1,0,1,1,2,2,2,2,3,3,3],"var(--ink)"],["Competitor C",[-1,-1,-2,-1,-1,-1,0,0,0,1,1,1,1],"var(--mut)"]];
+const svg=$("chart");
+const draw=()=>{
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const l=34,r=W<480?84:104,t=12,b=26,x=i=>l+i*(W-l-r)/12,y=v=>t+(6-v)*(H-t-b)/9;
+  let s="";
+  [-2,0,2,4,6].forEach(v=>s+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${v?'stroke-dasharray="2 4"':'stroke-width="1.5"'}/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v>0?"+":""}${v}%</text>`);
+  s+=`<text x="${W-r}" y="${y(0)+16}" text-anchor="end">Same as market</text>`;
+  comp.forEach(([n,a,c])=>{
+    s+=`<path d="${a.map((v,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1)).join(" ")}" fill="none" stroke="${c}" stroke-width="${c.includes("acc")?3:2}"/>`;
+    s+=`<text x="${x(12)+8}" y="${y(a[12])+4}" style="fill:${c};font-weight:600">${n.replace("Competitor ","vs ")}</text>`;
+  });
+  s+=`<text x="${l}" y="${H-6}">13 wks ago</text><text x="${W-r}" y="${H-6}" text-anchor="end">This week</text>`;
+  svg.innerHTML=s;
+};
+const ro=new ResizeObserver(draw);ro.observe(svg);
+}
+</script>
+</body>
+</html>
